@@ -120,8 +120,11 @@ class BST:
         self._in_order_helper(node.right, result)
 
     def range_query(self, start, end):
-        """Return all expenses with start <= date <= end. Skip subtrees that
-        cannot contain matches: O(log n + k)."""
+        """Return all expenses with start <= date <= end. Skips subtrees that
+        cannot contain matches.
+        Time: O(log n + k) on a reasonably balanced tree, O(n) worst case
+        if dates were inserted in sorted order (the tree becomes a chain)."""
+        
         result = []
         if start > end:
             return result

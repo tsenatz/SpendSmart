@@ -137,3 +137,54 @@ class TestDelete(unittest.TestCase):
         tree = make_tree()
         self.assertFalse(tree.delete(day(10), Expense(999)))
         self.assertEqual(len(tree), 5)
+
+# test ranged query
+class TestRangeQuery(unittest.TestCase):
+    def test_empty_tree(self):
+        self.assertEqual(BST().range_query(day(1), day(31)), [])
+
+    def test_month_boundary(self):
+        # Feb 1 is inserted first even though its day number (1) is smaller
+        # than Jan 31's (31). The tree must compare full dates, not day numbers.
+        jan31 = date(2024, 1, 31)
+        feb1 = date(2024, 2, 1)
+        tree = BST()
+        tree.insert(feb1, Expense(1))
+        tree.insert(jan31, Expense(31))
+        self.assertEqual(ids(tree.in_order()), [31, 1])
+        self.assertEqual(ids(tree.range_query(jan31, jan31)), [31])
+        self.assertEqual(ids(tree.range_query(feb1, feb1)), [1])
+        self.assertEqual(ids(tree.range_query(jan31, feb1)), [31, 1])
+
+    def test_basic_range(self):
+        tree = make_tree()
+        result = tree.range_query(day(4), day(10))
+        self.assertEqual(ids(result), [5, 7, 10])
+
+    def test_range_is_inclusive(self):
+        tree = make_tree()
+        result = tree.range_query(day(5), day(10))
+        self.assertEqual(ids(result), [5, 7, 10])
+
+    def test_single_day(self):
+        tree = make_tree()
+        self.assertEqual(ids(tree.range_query(day(7), day(7))), [7])
+
+    def test_no_matches(self):
+        tree = make_tree()
+        self.assertEqual(tree.range_query(day(11), day(14)), [])
+
+    def test_everything(self):
+        tree = make_tree()
+        result = tree.range_query(day(1), day(31))
+        self.assertEqual(ids(result), [3, 5, 7, 10, 15])
+
+    def test_start_after_end(self):
+        tree = make_tree()
+        self.assertEqual(tree.range_query(day(15), day(5)), [])
+
+    def test_includes_duplicate_dates(self):
+        tree = make_tree()
+        tree.insert(day(7), Expense(70))
+        result = tree.range_query(day(7), day(7))
+        self.assertEqual(ids(result), [7, 70])

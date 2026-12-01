@@ -15,7 +15,32 @@ class BST:
 
     def insert(self, key, value):
         """Insert expense under its date. Duplicate date -> append to node.values."""
-        raise NotImplementedError
+
+        # Empty tree, so the new node becomes the root.
+        if self.root is None:
+            self.root = BSTNode(key, value)
+            self.size += 1
+            return
+
+        # Walk down the tree until we find the right spot    
+        current = self.root
+        while True:
+            if key < current.key:
+                if current.left is None:
+                    current.left = BSTNode(key, value)
+                    break
+                current = current.left 
+            elif key > current.key:
+                if current.right is None:
+                    current.right = BSTNode(key, value)
+                    break
+                current = current.right
+            else:
+                current.values.append(value)
+                break
+
+        self.size += 1
+
 
     def delete(self, key, value):
         """Remove one specific expense under that date.
@@ -24,7 +49,18 @@ class BST:
 
     def in_order(self):
         """Return all expenses in chronological order (list)."""
-        raise NotImplementedError
+        result = []
+        self._in_order_helper(self.root, result)
+        return result
+
+    def _in_order_helper(self, node, result):
+        # visit left, then this node, then right
+        if node is None:
+            return
+        self._in_order_helper(node.left, result)
+        for expense in node.values:
+            result.append(expense)
+        self._in_order_helper(node.right, result)
 
     def range_query(self, start, end):
         """Return all expenses with start <= date <= end. Skip subtrees that

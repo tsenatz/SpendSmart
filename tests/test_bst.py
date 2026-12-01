@@ -69,3 +69,17 @@ class TestInsert(unittest.TestCase):
         self.assertEqual(len(tree), 5)
         tree.insert(day(10), Expense(99))
         self.assertEqual(len(tree), 6)
+
+# test in order method
+class TestInOrder(unittest.TestCase):
+    def test_empty(self):
+        self.assertEqual(BST().in_order(), [])
+
+    def test_sorted_by_date(self):
+        tree = make_tree()
+        self.assertEqual(ids(tree.in_order()), [3, 5, 7, 10, 15])
+
+    def test_includes_duplicate_dates(self):
+        tree = make_tree()
+        tree.insert(day(5), Expense(50))
+        self.assertEqual(ids(tree.in_order()), [3, 5, 50, 7, 10, 15])

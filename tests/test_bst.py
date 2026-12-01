@@ -35,3 +35,37 @@ def make_tree():
     for n in [10, 5, 15, 3, 7]:
         tree.insert(day(n), Expense(n))
     return tree
+
+# test insertion
+class TestInsert(unittest.TestCase):
+    def test_empty_tree(self):
+        tree = BST()
+        self.assertIsNone(tree.root)
+        self.assertEqual(len(tree), 0)
+
+    def test_first_insert_becomes_root(self):
+        tree = BST()
+        tree.insert(day(10), Expense(1))
+        self.assertEqual(tree.root.key, day(10))
+        self.assertEqual(len(tree), 1)
+
+    def test_smaller_goes_left_larger_goes_right(self):
+        tree = make_tree()
+        self.assertEqual(tree.root.left.key, day(5))
+        self.assertEqual(tree.root.right.key, day(15))
+        self.assertEqual(tree.root.left.left.key, day(3))
+        self.assertEqual(tree.root.left.right.key, day(7))
+
+    def test_same_date_goes_in_same_node(self):
+        tree = BST()
+        tree.insert(day(10), Expense(1))
+        tree.insert(day(10), Expense(2))
+        self.assertEqual(ids(tree.root.values), [1, 2])
+        self.assertIsNone(tree.root.left)
+        self.assertIsNone(tree.root.right)
+
+    def test_size_counts_expenses(self):
+        tree = make_tree()
+        self.assertEqual(len(tree), 5)
+        tree.insert(day(10), Expense(99))
+        self.assertEqual(len(tree), 6)

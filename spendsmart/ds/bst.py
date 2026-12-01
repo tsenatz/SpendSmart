@@ -45,7 +45,64 @@ class BST:
     def delete(self, key, value):
         """Remove one specific expense under that date.
         If the node becomes empty, remove the node (0, 1 or 2 children cases)."""
-        raise NotImplementedError
+        # Step 1: Find the node for this date, remembering its parent.
+        parent = None
+        current = self.root
+        while current is not None and current.key != key:
+            parent = current
+            if key < current.key:
+                current = current.left
+            else:
+                current = current.right
+        if current is None:
+            return False
+
+        # Step 2: find the expense with the same id inside this node 
+        index = -1
+        for i in range(len(current.values)):
+            if current.values[i].id == value.id:
+                index = i
+                break
+        if index == -1:
+            return False
+
+        current.values.pop(index)
+        self.size -= 1
+
+        # Step 3: other expenses share this date, keep the node
+        if len(current.values) > 0:
+            return True
+
+        # Step 4: node is empty, so remove the node itself
+        if current.left is not None and current.right is not None:
+            successor_parent = current
+            successor = current.right
+            while successor.left is not None:
+                successor_parent = successor
+                successor = successor.left
+
+            current.key = successor.key
+            current.values = successor.values
+
+            if successor_parent.left is successor:
+                successor_parent.left = successor.right
+            else:
+                successor_parent.right = successor.right
+        else:
+            if current.left is not None:
+                child = current.left
+            else:
+                child = current.right
+
+            if parent is None:
+                self.root = child
+            elif parent.left is current:
+                parent.left = child
+            else:
+                parent.right = child
+        
+        return True
+            
 
     def in_order(self):
         """Return all expenses in chronological order (list)."""

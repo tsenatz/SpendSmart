@@ -65,7 +65,28 @@ class BST:
     def range_query(self, start, end):
         """Return all expenses with start <= date <= end. Skip subtrees that
         cannot contain matches: O(log n + k)."""
-        raise NotImplementedError
+        result = []
+        if start > end:
+            return result
+        self._range_helper(self.root, start, end, result)
+        return result 
+
+    def _range_helper(self, node, start, end, result):
+        if node is None:
+            return
+
+        # Only look left if earlier dates could still be in range
+        if start < node.key:
+            self._range_helper(node.left, start, end, result)
+
+        # This node itself is in range
+        if start <= node.key <= end:
+            for expense in node.values:
+                result.append(expense)
+
+        # Only look right if later dates could still be in range
+        if node.key < end:
+            self._range_helper(node.right, start, end, result)
 
     def __len__(self):
         return self.size

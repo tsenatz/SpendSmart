@@ -188,3 +188,6 @@ class TestRangeQuery(unittest.TestCase):
         tree.insert(day(7), Expense(70))
         result = tree.range_query(day(7), day(7))
         self.assertEqual(ids(result), [7, 70])
+
+if __name__ == "__main__":
+    unittest.main()

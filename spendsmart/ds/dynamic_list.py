@@ -1,28 +1,45 @@
 class DynamicList:
-    """Custom dynamic array. Stores all expenses in insertion order.
-
-    Use a fixed-size backing array (e.g. [None] * capacity) that YOU resize.
-    Do not just wrap Python's list.append().
-    """
-
     def __init__(self, capacity=4):
-        # TODO: backing array, size counter, capacity
-        raise NotImplementedError
+        if capacity < 1:
+            raise ValueError("capacity must be at least 1")
+        self._capacity = capacity
+        self._data = [None] * capacity
+        self._size = 0
 
     def append(self, item):
-        """Add to end. Grow (double capacity) when full. O(1) amortized."""
-        raise NotImplementedError
+        if self._size == self._capacity:
+            self._grow()
+        self._data[self._size] = item
+        self._size += 1
+
+    def _grow(self):
+        new_capacity = self._capacity * 2
+        new_data = [None] * new_capacity
+        for i in range(self._size):
+            new_data[i] = self._data[i]
+        self._data = new_data
+        self._capacity = new_capacity
 
     def get(self, index):
-        """Return item at index. Raise IndexError if out of range. O(1)."""
-        raise NotImplementedError
+        self._check_index(index)
+        return self._data[index]
 
     def remove_at(self, index):
-        """Remove item at index, shift left, return removed item. O(n)."""
-        raise NotImplementedError
+        self._check_index(index)
+        removed = self._data[index]
+        for i in range(index, self._size - 1):
+            self._data[i] = self._data[i + 1]
+        self._data[self._size - 1] = None
+        self._size -= 1
+        return removed
+
+    def _check_index(self, index):
+        if index < 0 or index >= self._size:
+            raise IndexError("index out of range")
 
     def __len__(self):
-        raise NotImplementedError
+        return self._size
 
     def __iter__(self):
-        raise NotImplementedError
+        for i in range(self._size):
+            yield self._data[i]

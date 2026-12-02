@@ -1,9 +1,9 @@
 import calendar
-from datetime import date as date_type
+from datetime import date as date_type, datetime as datetime_type
+import math
 
 from spendsmart.algorithms.aggregation import find_max, find_min, total_amount
 from spendsmart.algorithms.searching import search_by_keyword
-from spendsmart.algorithms.sorting import merge_sort
 from spendsmart.ds.bst import BST
 from spendsmart.ds.dynamic_list import DynamicList
 from spendsmart.ds.hash_table import HashTable
@@ -22,14 +22,20 @@ class ExpenseManager:
         self.expenses = DynamicList()
         self.by_category = HashTable()
         self.by_date = BST()
+        self._by_id = HashTable()
         self._next_id = 1
 
     # ---------- validation and helpers ----------
 
     @staticmethod
     def _validate_amount(amount):
-        if isinstance(amount, bool) or not isinstance(amount, (int, float)) or amount < 0:
-            raise ValueError("amount must be a non-negative number")
+        if (
+            isinstance(amount, bool)
+            or not isinstance(amount, (int, float))
+            or not math.isfinite(amount)
+            or amount < 0
+        ):
+            raise ValueError("amount must be a finite, non-negative number")
 
     @staticmethod
     def _validate_category(category):
@@ -38,7 +44,7 @@ class ExpenseManager:
 
     @staticmethod
     def _validate_date(expense_date):
-        if not isinstance(expense_date, date_type):
+        if isinstance(expense_date, datetime_type) or not isinstance(expense_date, date_type):
             raise TypeError("date must be a datetime.date")
 
     @staticmethod
@@ -50,6 +56,10 @@ class ExpenseManager:
     def _normalize_category(category):
         """' food ' and 'FOOD' both become 'Food', so they share one category."""
         return category.strip().title()
+
+    @staticmethod
+    def _is_valid_id(expense_id):
+        return not isinstance(expense_id, bool) and isinstance(expense_id, int) and expense_id >= 1
 
     def _add_to_category(self, expense):
         bucket = self.by_category.get(expense.category)
@@ -96,27 +106,42 @@ class ExpenseManager:
         self._next_id += 1
 
         self.expenses.append(expense)
+        self._by_id.put(str(expense.id), expense)
         self._add_to_category(expense)
         self.by_date.insert(expense.date, expense)
         return expense
 
+    def get_expense(self, expense_id):
+        """Return the Expense for expense_id in O(1), or None if not found."""
+        if not self._is_valid_id(expense_id):
+            return None
+        return self._by_id.get(str(expense_id))
+
+    def all_expenses(self):
+        """Return all expenses in insertion order as a list."""
+        return [expense for expense in self.expenses]
+
+    def __len__(self):
+        return len(self.expenses)
+
     def delete_expense(self, expense_id):
-        """Remove an expense by id from all three structures. Returns True if found."""
-        index = self._find_expense_index(expense_id)
-        if index == -1:
+        """Remove an expense by id from all structures. Returns True if found."""
+        if self.get_expense(expense_id) is None:
             return False
 
+        index = self._find_expense_index(expense_id)
         expense = self.expenses.remove_at(index)
+        self._by_id.delete(str(expense.id))
         self._remove_from_category(expense.category, expense.id)
         self.by_date.delete(expense.date, expense)
         return True
 
     def edit_expense(self, expense_id, **changes):
-        """Update amount, category, date and/or description, keeping all three
+        """Update amount, category, date and/or description, keeping all
         structures in sync. Returns the updated Expense, or None if the id is
-        not found. Raises ValueError for an unknown field or invalid value."""
-        index = self._find_expense_index(expense_id)
-        if index == -1:
+        not found. Raises ValueError/TypeError for invalid fields or values."""
+        expense = self.get_expense(expense_id)
+        if expense is None:
             return None
 
         allowed = ("amount", "category", "date", "description")
@@ -127,21 +152,20 @@ class ExpenseManager:
         # Validate everything first, so a bad edit changes nothing.
         if "amount" in changes:
             self._validate_amount(changes["amount"])
+        new_category = None
         if "category" in changes:
             self._validate_category(changes["category"])
-            changes["category"] = self._normalize_category(changes["category"])
+            new_category = self._normalize_category(changes["category"])
         if "date" in changes:
             self._validate_date(changes["date"])
         if "description" in changes:
             self._validate_description(changes["description"])
 
-        expense = self.expenses.get(index)
-
         # Category and date decide WHERE the expense is stored, so it must be
         # removed from the old place before the field changes, then re-inserted.
-        if "category" in changes and changes["category"] != expense.category:
+        if new_category is not None and new_category != expense.category:
             self._remove_from_category(expense.category, expense.id)
-            expense.category = changes["category"]
+            expense.category = new_category
             self._add_to_category(expense)
 
         if "date" in changes and changes["date"] != expense.date:
@@ -170,8 +194,8 @@ class ExpenseManager:
 
     def monthly_total(self, year, month):
         """Total amount spent in the given month, using the BST range query."""
-        if isinstance(year, bool) or not isinstance(year, int) or year < 1:
-            raise ValueError("year must be a positive integer")
+        if isinstance(year, bool) or not isinstance(year, int) or not (1 <= year <= date_type.max.year):
+            raise ValueError(f"year must be an integer between 1 and {date_type.max.year}")
         if isinstance(month, bool) or not isinstance(month, int) or not (1 <= month <= 12):
             raise ValueError("month must be an integer between 1 and 12")
 
@@ -190,13 +214,11 @@ class ExpenseManager:
 
     def sorted_by(self, field):
         """Return a new sorted list. field: 'amount' | 'date' | 'category'."""
-        if field == "amount":
-            return merge_sort(self.expenses, key=lambda e: e.amount)
-        if field == "date":
-            return merge_sort(self.expenses, key=lambda e: e.date)
-        if field == "category":
-            return merge_sort(self.expenses, key=lambda e: e.category)
-        raise ValueError("field must be 'amount', 'date', or 'category'")
+        if field not in ("amount", "date", "category"):
+            raise ValueError("field must be 'amount', 'date', or 'category'")
+        # Deferred import so the rest of ExpenseManager works while sorting.py is being finished.
+        from spendsmart.algorithms.sorting import merge_sort
+        return merge_sort(self.expenses, key=lambda e: getattr(e, field))
 
     def search(self, keyword):
         """Expenses whose description contains keyword (case-insensitive)."""

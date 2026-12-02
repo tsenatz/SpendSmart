@@ -1,6 +1,8 @@
 from datetime import date
 
 from spendsmart.models.expense import Expense
+from spendsmart.ds.dynamic_list import DynamicList
+from spendsmart.ds.hash_table import HashTable
 from spendsmart.algorithms.searching import search_by_keyword
 from spendsmart.algorithms.aggregation import (
     category_totals,
@@ -8,53 +10,6 @@ from spendsmart.algorithms.aggregation import (
     find_min,
     total_amount,
 )
-
-
-class _StubHashTable:
-    """Minimal HashTable stub matching HashTable's public interface for unit tests."""
-
-    def __init__(self):
-        self._capacity = 4
-        self._size = 0
-        self._items = [None] * self._capacity
-
-    def put(self, key, value):
-        for i in range(self._size):
-            pair = self._items[i]
-            if pair[0] == key:
-                pair[1] = value
-                return
-        if self._size == self._capacity:
-            new_capacity = self._capacity * 2
-            new_items = [None] * new_capacity
-            for i in range(self._size):
-                new_items[i] = self._items[i]
-            self._items = new_items
-            self._capacity = new_capacity
-        self._items[self._size] = [key, value]
-        self._size += 1
-
-    def get(self, key):
-        for i in range(self._size):
-            pair = self._items[i]
-            if pair[0] == key:
-                return pair[1]
-        return None
-
-    def contains(self, key):
-        for i in range(self._size):
-            if self._items[i][0] == key:
-                return True
-        return False
-
-    def keys(self):
-        result = [None] * self._size
-        for i in range(self._size):
-            result[i] = self._items[i][0]
-        return result
-
-    def __len__(self):
-        return self._size
 
 
 class _NonIndexableIterable:
@@ -242,17 +197,30 @@ def test_total_amount_multiple_and_float_tolerance():
     assert abs(total_amount(float_items) - 0.3) < 0.001
 
 
+def test_total_amount_negative_and_dynamic_list():
+    dl = DynamicList()
+    for e in [
+        Expense(1, 100.0, "Shopping", date(2026, 10, 1), "Jacket"),
+        Expense(2, -25.0, "Shopping", date(2026, 10, 2), "Partial refund"),
+        Expense(3, 10.5, "Food", date(2026, 10, 3), "Lunch"),
+    ]:
+        dl.append(e)
+    assert abs(total_amount(dl) - 85.5) < 0.001
+    assert find_max(dl).id == 1
+    assert find_min(dl).id == 2
+
+
 # --- category_totals tests ---
 
 def test_category_totals_empty():
-    ht = _StubHashTable()
+    ht = HashTable()
     returned = category_totals([], ht)
     assert returned is ht
     assert len(ht) == 0
 
 
 def test_category_totals_groups_and_sums():
-    ht = _StubHashTable()
+    ht = HashTable()
     expenses = _sample_expenses()
     category_totals(_NonIndexableIterable(expenses), ht)
 
@@ -265,7 +233,7 @@ def test_category_totals_groups_and_sums():
 
 
 def test_category_totals_zero_float_tolerance_and_existing_table():
-    ht = _StubHashTable()
+    ht = HashTable()
     ht.put("Food", 10.0)
     expenses = [
         Expense(1, 0.1, "Misc", date(2026, 10, 1), "Candy"),
@@ -278,3 +246,18 @@ def test_category_totals_zero_float_tolerance_and_existing_table():
     assert abs(ht.get("Food") - 15.5) < 0.001
     assert abs(ht.get("Misc") - 0.3) < 0.001
     assert abs(ht.get("ZeroCat") - 2.5) < 0.001
+
+
+def test_category_totals_dynamic_list_negative_and_hash_resize():
+    ht = HashTable(capacity=4)
+    dl = DynamicList()
+    for i in range(1, 10):
+        dl.append(Expense(i, float(i), f"Cat{i}", date(2026, 10, i), "Item"))
+    dl.append(Expense(10, -2.0, "Cat3", date(2026, 10, 10), "Refund"))
+
+    category_totals(dl, ht)
+    assert len(ht) == 9
+    assert ht.capacity > 4
+    assert abs(ht.get("Cat1") - 1.0) < 0.001
+    assert abs(ht.get("Cat3") - 1.0) < 0.001
+    assert abs(ht.get("Cat9") - 9.0) < 0.001

@@ -1,7 +1,7 @@
 import unittest
 from datetime import date
 
-from bst import BST
+from spendsmart.ds.bst import BST
 
 
 class Expense:

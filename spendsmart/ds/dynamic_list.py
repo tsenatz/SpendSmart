@@ -1,11 +1,5 @@
 class DynamicList:
-    """Custom dynamic array. Stores all expenses in the order they were entered.
-
-    Python has no true fixed-size arrays, so the backing storage is a plain
-    list created once with [None] * capacity and treated as a fixed-size
-    block of memory. Growing, copying and shifting are all done by hand here;
-    list.append / insert / pop are never used.
-    """
+    """Custom dynamic array. Stores all expenses in the order they were entered."""
 
     def __init__(self, capacity=4):
         """Create an empty list. capacity is the starting size of the backing

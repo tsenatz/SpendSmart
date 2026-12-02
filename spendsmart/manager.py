@@ -1,38 +1,203 @@
+import calendar
+from datetime import date as date_type
+
+from spendsmart.algorithms.aggregation import find_max, find_min, total_amount
+from spendsmart.algorithms.searching import search_by_keyword
+from spendsmart.algorithms.sorting import merge_sort
+from spendsmart.ds.bst import BST
+from spendsmart.ds.dynamic_list import DynamicList
+from spendsmart.ds.hash_table import HashTable
+from spendsmart.models.expense import Expense
+
+
 class ExpenseManager:
     """Ties the structures together and keeps them IN SYNC:
         DynamicList  - all expenses in entry order
-        HashTable    - category -> list/total of expenses
+        HashTable    - category -> DynamicList of expenses
         BST          - date -> expenses
-    Every add/edit/delete must update all three.
+    All three hold the SAME Expense objects. Every add/edit/delete updates all three.
     """
 
     def __init__(self):
-        raise NotImplementedError
+        self.expenses = DynamicList()
+        self.by_category = HashTable()
+        self.by_date = BST()
+        self._next_id = 1
+
+    # ---------- validation and helpers ----------
+
+    @staticmethod
+    def _validate_amount(amount):
+        if isinstance(amount, bool) or not isinstance(amount, (int, float)) or amount < 0:
+            raise ValueError("amount must be a non-negative number")
+
+    @staticmethod
+    def _validate_category(category):
+        if not isinstance(category, str) or not category.strip():
+            raise ValueError("category must be a non-empty string")
+
+    @staticmethod
+    def _validate_date(expense_date):
+        if not isinstance(expense_date, date_type):
+            raise TypeError("date must be a datetime.date")
+
+    @staticmethod
+    def _validate_description(description):
+        if not isinstance(description, str):
+            raise TypeError("description must be a string")
+
+    @staticmethod
+    def _normalize_category(category):
+        """' food ' and 'FOOD' both become 'Food', so they share one category."""
+        return category.strip().title()
+
+    def _add_to_category(self, expense):
+        bucket = self.by_category.get(expense.category)
+        if bucket is None:
+            bucket = DynamicList()
+            self.by_category.put(expense.category, bucket)
+        bucket.append(expense)
+
+    def _remove_from_category(self, category, expense_id):
+        bucket = self.by_category.get(category)
+        if bucket is None:
+            return
+        for i in range(len(bucket)):
+            if bucket.get(i).id == expense_id:
+                bucket.remove_at(i)
+                break
+        if len(bucket) == 0:
+            self.by_category.delete(category)
+
+    def _find_expense_index(self, expense_id):
+        """Linear search by id in the master list. Returns -1 if not found."""
+        for i in range(len(self.expenses)):
+            if self.expenses.get(i).id == expense_id:
+                return i
+        return -1
+
+    # ---------- add / delete / edit ----------
 
     def add_expense(self, amount, category, date, description=""):
-        raise NotImplementedError
+        """Create a new Expense and insert it into the list, hash table and BST."""
+        self._validate_amount(amount)
+        self._validate_category(category)
+        self._validate_date(date)
+        self._validate_description(description)
+        category = self._normalize_category(category)
+
+        expense = Expense(
+            id=self._next_id,
+            amount=float(amount),
+            category=category,
+            date=date,
+            description=description,
+        )
+        self._next_id += 1
+
+        self.expenses.append(expense)
+        self._add_to_category(expense)
+        self.by_date.insert(expense.date, expense)
+        return expense
 
     def delete_expense(self, expense_id):
-        raise NotImplementedError
+        """Remove an expense by id from all three structures. Returns True if found."""
+        index = self._find_expense_index(expense_id)
+        if index == -1:
+            return False
+
+        expense = self.expenses.remove_at(index)
+        self._remove_from_category(expense.category, expense.id)
+        self.by_date.delete(expense.date, expense)
+        return True
 
     def edit_expense(self, expense_id, **changes):
-        raise NotImplementedError
+        """Update amount, category, date and/or description, keeping all three
+        structures in sync. Returns the updated Expense, or None if the id is
+        not found. Raises ValueError for an unknown field or invalid value."""
+        index = self._find_expense_index(expense_id)
+        if index == -1:
+            return None
+
+        allowed = ("amount", "category", "date", "description")
+        for key in changes:
+            if key not in allowed:
+                raise ValueError(f"Cannot edit field: {key}")
+
+        # Validate everything first, so a bad edit changes nothing.
+        if "amount" in changes:
+            self._validate_amount(changes["amount"])
+        if "category" in changes:
+            self._validate_category(changes["category"])
+            changes["category"] = self._normalize_category(changes["category"])
+        if "date" in changes:
+            self._validate_date(changes["date"])
+        if "description" in changes:
+            self._validate_description(changes["description"])
+
+        expense = self.expenses.get(index)
+
+        # Category and date decide WHERE the expense is stored, so it must be
+        # removed from the old place before the field changes, then re-inserted.
+        if "category" in changes and changes["category"] != expense.category:
+            self._remove_from_category(expense.category, expense.id)
+            expense.category = changes["category"]
+            self._add_to_category(expense)
+
+        if "date" in changes and changes["date"] != expense.date:
+            self.by_date.delete(expense.date, expense)
+            expense.date = changes["date"]
+            self.by_date.insert(expense.date, expense)
+
+        # Amount and description are not used for placement: just update them.
+        if "amount" in changes:
+            expense.amount = float(changes["amount"])
+        if "description" in changes:
+            expense.description = changes["description"]
+
+        return expense
+
+    # ---------- queries ----------
 
     def category_total(self, category):
-        raise NotImplementedError
+        """Total amount spent in the given category (0.0 if none)."""
+        self._validate_category(category)
+        category = self._normalize_category(category)
+        bucket = self.by_category.get(category)
+        if bucket is None:
+            return 0.0
+        return total_amount(bucket)
 
     def monthly_total(self, year, month):
-        raise NotImplementedError
+        """Total amount spent in the given month, using the BST range query."""
+        if isinstance(year, bool) or not isinstance(year, int) or year < 1:
+            raise ValueError("year must be a positive integer")
+        if isinstance(month, bool) or not isinstance(month, int) or not (1 <= month <= 12):
+            raise ValueError("month must be an integer between 1 and 12")
+
+        last_day = calendar.monthrange(year, month)[1]
+        start = date_type(year, month, 1)
+        end = date_type(year, month, last_day)
+        return total_amount(self.by_date.range_query(start, end))
 
     def highest_expense(self):
-        raise NotImplementedError
+        """The Expense with the largest amount, or None if empty."""
+        return find_max(self.expenses)
 
     def lowest_expense(self):
-        raise NotImplementedError
+        """The Expense with the smallest amount, or None if empty."""
+        return find_min(self.expenses)
 
     def sorted_by(self, field):
-        """field: 'amount' | 'date' | 'category'"""
-        raise NotImplementedError
+        """Return a new sorted list. field: 'amount' | 'date' | 'category'."""
+        if field == "amount":
+            return merge_sort(self.expenses, key=lambda e: e.amount)
+        if field == "date":
+            return merge_sort(self.expenses, key=lambda e: e.date)
+        if field == "category":
+            return merge_sort(self.expenses, key=lambda e: e.category)
+        raise ValueError("field must be 'amount', 'date', or 'category'")
 
     def search(self, keyword):
-        raise NotImplementedError
+        """Expenses whose description contains keyword (case-insensitive)."""
+        return search_by_keyword(self.expenses, keyword)

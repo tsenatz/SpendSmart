@@ -4,11 +4,13 @@ class DynamicList:
     def __init__(self, capacity=4):
         """Create an empty list. capacity is the starting size of the backing
         array and must be at least 1 (raises ValueError otherwise)."""
+        if not isinstance(capacity, int) or isinstance(capacity, bool):
+            raise TypeError("capacity must be an integer")
         if capacity < 1:
             raise ValueError("capacity must be at least 1")
-        self._capacity = capacity          # how many slots the backing array has
-        self._data = [None] * capacity     # the backing array
-        self._size = 0                     # how many slots are actually used
+        self._capacity = capacity  # how many slots the backing array has
+        self._data = [None] * capacity  # the backing array
+        self._size = 0  # how many slots are actually used
 
     def append(self, item):
         """Add item at the end. If the array is full, double its capacity first.
@@ -46,7 +48,9 @@ class DynamicList:
         return removed
 
     def _check_index(self, index):
-        """Raise IndexError unless 0 <= index < number of stored items."""
+        if not isinstance(index, int) or isinstance(index, bool):
+            raise TypeError("index must be an integer")
+
         if index < 0 or index >= self._size:
             raise IndexError("index out of range")
 

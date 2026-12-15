@@ -53,6 +53,13 @@ class DynamicList:
 
         if index < 0 or index >= self._size:
             raise IndexError("index out of range")
+            
+    def to_list(self):
+        "returns a list"
+            result = []
+            for i in range(self._size):
+                result.append(self._data[i])
+            return result
 
     def __len__(self):
         """Number of stored items (not the capacity)."""

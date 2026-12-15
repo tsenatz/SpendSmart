@@ -61,6 +61,13 @@ class DynamicList:
                 result.append(self._data[i])
             return result
 
+    def to_list(self):
+        "returns a list"
+        result = []
+        for i in range(self._size):
+            result.append(self._data[i])
+        return result
+
     def __len__(self):
         """Number of stored items (not the capacity)."""
         return self._size

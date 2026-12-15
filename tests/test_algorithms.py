@@ -1,5 +1,3 @@
-# TODO (owners): sort empty / single / duplicates (stability), already sorted
-
 from datetime import date
 
 from spendsmart.models.expense import Expense

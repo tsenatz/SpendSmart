@@ -1,31 +1,4 @@
-class _DynamicArray:
-    """Custom dynamic array built from scratch to collect matches without list.append()."""
-
-    def __init__(self, capacity=4):
-        self._capacity = capacity
-        self._size = 0
-        self._data = [None] * self._capacity
-
-    def append(self, item):
-        """Append item at the end, doubling the backing array when full. O(1) amortized."""
-        if self._size == self._capacity:
-            new_capacity = self._capacity * 2
-            new_data = [None] * new_capacity
-            for i in range(self._size):
-                new_data[i] = self._data[i]
-            self._data = new_data
-            self._capacity = new_capacity
-
-        self._data[self._size] = item
-        self._size += 1
-
-    def to_list(self):
-        """Return a plain Python list trimmed to the exact number of stored items."""
-        result = [None] * self._size
-        for i in range(self._size):
-            result[i] = self._data[i]
-        return result
-
+from spendsmart.ds.dynamic_list import DynamicList as _DynamicArray
 
 def _is_blank(text):
     """Return True if text is None, empty, or consists solely of whitespace."""

@@ -1,7 +1,5 @@
 class HashTable:
     """Custom hash table with separate chaining. Key = category name (str).
-
-    Do NOT use dict. Build your own hash function and buckets.
     """
 
     def __init__(self, capacity=8):
@@ -30,53 +28,69 @@ class HashTable:
                 index = self._hash(key)
                 self.buckets[index].append([key, value])
 
-    def put(self, key, value):
-        """Insert, or update if key already exists. Resize when load factor > 0.75."""
+    def _find_entry(self, key):
+        """Locate key in its bucket, returning (bucket, index, entry_or_None)."""
         index = self._hash(key)
         bucket = self.buckets[index]
-        for entry in bucket:
+        for i, entry in enumerate(bucket):
             if entry[0] == key:
-                entry[1] = value
-                return
+                return bucket, i, entry
+        return bucket, -1, None
+
+    def _entries(self):
+        """Yield each [key, value] entry across all buckets."""
+        for bucket in self.buckets:
+            for entry in bucket:
+                yield entry
+
+    def put(self, key, value):
+        """Insert, or update if key already exists. Resize when load factor > 0.75."""
+        bucket, _, entry = self._find_entry(key)
+        if entry is not None:
+            entry[1] = value
+            return
         bucket.append([key, value])
         self.size += 1
         if self.size / self.capacity > 0.75:
             self._resize()
 
-    def get(self, key):
-        """Return value for key, or None if missing."""
-        index = self._hash(key)
-        for entry in self.buckets[index]:
-            if entry[0] == key:
-                return entry[1]
-        return None
+    def get(self, key, default=None):
+        """Return value for key, or default (None) if missing."""
+        _, _, entry = self._find_entry(key)
+        return entry[1] if entry is not None else default
 
     def delete(self, key):
         """Remove key. Return True if removed, False if not found."""
-        index = self._hash(key)
-        bucket = self.buckets[index]
-        for i, entry in enumerate(bucket):
-            if entry[0] == key:
-                bucket.pop(i)
-                self.size -= 1
-                return True
-        return False
+        bucket, index, _ = self._find_entry(key)
+        if index == -1:
+            return False
+        bucket.pop(index)
+        self.size -= 1
+        return True
 
     def contains(self, key):
         """Return True if key exists in the table, False otherwise."""
-        index = self._hash(key)
-        for entry in self.buckets[index]:
-            if entry[0] == key:
-                return True
-        return False
+        _, _, entry = self._find_entry(key)
+        return entry is not None
 
     def keys(self):
         """Return all keys."""
-        result = []
-        for bucket in self.buckets:
-            for entry in bucket:
-                result.append(entry[0])
-        return result
+        return [entry[0] for entry in self._entries()]
+
+    def values(self):
+        """Return all values."""
+        return [entry[1] for entry in self._entries()]
+
+    def items(self):
+        """Return all (key, value) pairs."""
+        return [(entry[0], entry[1]) for entry in self._entries()]
+
+    def __contains__(self, key):
+        return self.contains(key)
+
+    def __iter__(self):
+        for entry in self._entries():
+            yield entry[0]
 
     def __len__(self):
         return self.size

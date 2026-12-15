@@ -1,4 +1,3 @@
-"""Live demo for the Phase 2 presentation. Run: python demo.py"""
 from datetime import date
 
 from spendsmart.manager import ExpenseManager

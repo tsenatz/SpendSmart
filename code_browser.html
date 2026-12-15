@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SpendSmart — Source Code Browser</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-2: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-bg: rgba(56, 189, 248, 0.14);
+      --folder: #fbbf24;
+      --folder-bg: rgba(251, 191, 36, 0.12);
+      --line-num: #475569;
+      --radius: 10px;
+      --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+      /* Syntax highlighting palette (dark high-contrast) */
+      --tok-kw: #c084fc;       /* keywords */
+      --tok-bi: #38bdf8;       /* builtins / self */
+      --tok-def: #60a5fa;      /* def / class names */
+      --tok-str: #86efac;      /* strings & docstrings */
+      --tok-cmt: #64748b;      /* comments */
+      --tok-num: #fb923c;      /* numbers */
+      --tok-dec: #f472b6;      /* decorators */
+      --tok-op: #cbd5e1;       /* operators */
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: var(--font-sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Mobile-first sticky top header */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: rgba(17, 24, 39, 0.96);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 14px;
+    }
+
+    .topbar-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+
+    .brand {
+      font-size: 1rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+
+    .brand span {
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .jump-btn {
+      appearance: none;
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 11px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    /* Breadcrumb button strip */
+    .breadcrumbs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+      scrollbar-width: thin;
+    }
+
+    .crumb-btn {
+      appearance: none;
+      background: var(--surface-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 12px;
+      min-height: 36px;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      font-weight: 600;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .crumb-btn.active {
+      background: var(--accent-bg);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    .crumb-sep {
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      user-select: none;
+    }
+
+    /* Mobile-first single-column layout */
+    .layout {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      padding: 14px;
+      max-width: 1440px;
+      margin: 0 auto;
+    }
+
+    .nav-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px;
+    }
+
+    .panel-label {
+      font-size: 0.75rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      margin: 0 0 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .btn-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .nav-btn {
+      appearance: none;
+      width: 100%;
+      min-height: 46px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      text-align: left;
+      cursor: pointer;
+      transition: border-color 0.14s, background 0.14s;
+    }
+
+    .nav-btn:active {
+      transform: scale(0.99);
+    }
+
+    .nav-btn.dir-btn {
+      border-color: rgba(251, 191, 36, 0.35);
+      background: var(--folder-bg);
+    }
+
+    .nav-btn.dir-btn:hover {
+      border-color: var(--folder);
+    }
+
+    .nav-btn.file-btn:hover {
+      border-color: var(--accent);
+    }
+
+    .nav-btn.file-btn.active {
+      border-color: var(--accent);
+      background: var(--accent-bg);
+      box-shadow: inset 3px 0 0 var(--accent);
+    }
+
+    .nav-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+
+    .nav-icon {
+      font-size: 1rem;
+      flex-shrink: 0;
+    }
+
+    .nav-name {
+      font-family: var(--font-mono);
+      font-size: 0.88rem;
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .nav-meta {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--text-muted);
+      flex-shrink: 0;
+    }
+
+    .divider {
+      height: 1px;
+      background: var(--border);
+      margin: 12px 0;
+    }
+
+    /* Code viewer panel */
+    .code-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      min-width: 0;
+    }
+
+    .code-toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 10px 12px;
+      background: var(--surface-2);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .file-title {
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--accent);
+      word-break: break-all;
+    }
+
+    .toolbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .tool-btn {
+      appearance: none;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 6px 10px;
+      min-height: 34px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .tool-btn.active {
+      border-color: var(--accent);
+      color: var(--accent);
+      background: var(--accent-bg);
+    }
+
+    .code-scroll {
+      overflow-x: auto;
+      overflow-y: auto;
+      max-height: 75vh;
+      padding: 10px 0;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      line-height: 1.55;
+      tab-size: 4;
+    }
+
+    .code-table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+
+    .code-line td {
+      padding: 0;
+      vertical-align: top;
+    }
+
+    .ln {
+      user-select: none;
+      text-align: right;
+      color: var(--line-num);
+      padding: 0 12px 0 10px;
+      width: 1%;
+      white-space: nowrap;
+    }
+
+    .lc {
+      padding-right: 14px;
+      white-space: pre;
+    }
+
+    .code-scroll.wrap .lc {
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .empty-msg {
+      padding: 20px 14px;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: 0.84rem;
+    }
+
+    /* Syntax token classes */
+    .tok-kw { color: var(--tok-kw); font-weight: 600; }
+    .tok-bi { color: var(--tok-bi); }
+    .tok-def { color: var(--tok-def); font-weight: 600; }
+    .tok-str { color: var(--tok-str); }
+    .tok-cmt { color: var(--tok-cmt); font-style: italic; }
+    .tok-num { color: var(--tok-num); }
+    .tok-dec { color: var(--tok-dec); }
+    .tok-op { color: var(--tok-op); }
+
+    /* Tablet & Desktop progressive enhancement */
+    @media (min-width: 768px) {
+      .topbar { padding: 14px 20px; }
+      .layout { padding: 18px 20px; }
+      .code-scroll { font-size: 0.84rem; }
+    }
+
+    @media (min-width: 960px) {
+      .jump-btn { display: none; }
+      .layout {
+        display: grid;
+        grid-template-columns: 330px minmax(0, 1fr);
+        align-items: start;
+        gap: 18px;
+      }
+      .nav-panel {
+        position: sticky;
+        top: 102px;
+        max-height: calc(100vh - 120px);
+        overflow-y: auto;
+      }
+      .code-scroll { max-height: calc(100vh - 170px); }
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar" id="top">
+    <div class="topbar-row">
+      <div class="brand">SpendSmart <span>Code Browser</span></div>
+      <button class="jump-btn" id="jump-files-btn" type="button">↑ Directories</button>
+    </div>
+    <nav class="breadcrumbs" id="breadcrumbs" aria-label="Directory path"></nav>
+  </header>
+
+  <main class="layout">
+    <section class="nav-panel" id="nav-panel" aria-label="Directories and files">
+      <div class="panel-label">
+        <span id="dir-heading">Directory: /</span>
+        <span id="dir-counts"></span>
+      </div>
+      <div class="btn-list" id="dir-buttons"></div>
+      <div class="divider" id="nav-divider" style="display:none;"></div>
+      <div class="btn-list" id="file-buttons"></div>
+    </section>
+
+    <section class="code-panel" id="code-panel" aria-label="Source code viewer">
+      <div class="code-toolbar">
+        <span class="file-title" id="active-file-path">Select a file</span>
+        <div class="toolbar-actions">
+          <span class="nav-meta" id="active-file-lines"></span>
+          <button class="tool-btn" id="wrap-btn" type="button">Wrap</button>
+          <button class="tool-btn" id="copy-btn" type="button">Copy</button>
+        </div>
+      </div>
+      <div class="code-scroll" id="code-scroll"></div>
+    </section>
+  </main>
+
+  <script>
+    const DIRS = {
+  "": {
+    "name": "SpendSmart",
+    "path": "",
+    "dirs": [
+      "spendsmart",
+      "tests"
+    ],
+    "files": [
+      "demo.py",
+      "conftest.py",
+      "requirements.txt",
+      "README.md"
+    ]
+  },
+  "spendsmart": {
+    "name": "spendsmart",
+    "path": "spendsmart",
+    "dirs": [
+      "spendsmart/ds",
+      "spendsmart/algorithms",
+      "spendsmart/models"
+    ],
+    "files": [
+      "spendsmart/manager.py",
+      "spendsmart/__init__.py"
+    ]
+  },
+  "spendsmart/ds": {
+    "name": "ds",
+    "path": "spendsmart/ds",
+    "dirs": [],
+    "files": [
+      "spendsmart/ds/dynamic_list.py",
+      "spendsmart/ds/hash_table.py",
+      "spendsmart/ds/bst.py",
+      "spendsmart/ds/__init__.py"
+    ]
+  },
+  "spendsmart/algorithms": {
+    "name": "algorithms",
+    "path": "spendsmart/algorithms",
+    "dirs": [],
+    "files": [
+      "spendsmart/algorithms/sorting.py",
+      "spendsmart/algorithms/searching.py",
+      "spendsmart/algorithms/aggregation.py",
+      "spendsmart/algorithms/__init__.py"
+    ]
+  },
+  "spendsmart/models": {
+    "name": "models",
+    "path": "spendsmart/models",
+    "dirs": [],
+    "files": [
+      "spendsmart/models/expense.py",
+      "spendsmart/models/__init__.py"
+    ]
+  },
+  "tests": {
+    "name": "tests",
+    "path": "tests",
+    "dirs": [],
+    "files": [
+      "tests/test_dynamic_list.py",
+      "tests/test_hash_table.py",
+      "tests/test_bst.py",
+      "tests/test_algorithms.py",
+      "tests/test_expense.py",
+      "tests/test_manager.py",
+      "tests/__init__.py"
+    ]
+  }
+};
+    const FILES = {
+  "demo.py": "\"\"\"Live demo for the Phase 2 presentation. Run: python demo.py\"\"\"\nfrom datetime import date\n\nfrom spendsmart.manager import ExpenseManager\n\n\ndef show(title, expenses):\n    print(f\"\\n{title}\")\n    for e in expenses:\n        print(f\"  #{e.id}  {e.date}  {e.category:<13} {e.amount:>8.2f}  {e.description}\")\n\n\ndef main():\n    m = ExpenseManager()\n\n    print(\"1. Adding expenses\")\n    m.add_expense(50, \"Food\", date(2026, 11, 1), \"lunch\")\n    m.add_expense(800, \"Transport\", date(2026, 11, 3), \"taxi\")\n    m.add_expense(200, \"food\", date(2026, 11, 3), \"dinner with friends\")   # same date, lowercase category\n    m.add_expense(1000, \"Rent\", date(2026, 12, 1), \"december rent\")\n    m.add_expense(35.5, \"Entertainment\", date(2026, 11, 20), \"cinema\")\n    show(\"All expenses (entry order)\", m.expenses)\n\n    print(\"\\n2. Totals\")\n    print(\"  Food total:       \", m.category_total(\"Food\"))\n    print(\"  November total:   \", m.monthly_total(2026, 11))\n    print(\"  December total:   \", m.monthly_total(2026, 12))\n\n    print(\"\\n3. Highest and lowest\")\n    print(\"  Highest:\", m.highest_expense().description, m.highest_expense().amount)\n    print(\"  Lowest: \", m.lowest_expense().description, m.lowest_expense().amount)\n\n    print(\"\\n4. Sorted views and search\")\n    show(\"Sorted by amount\", m.sorted_by(\"amount\"))\n    show(\"Sorted by date\", m.sorted_by(\"date\"))\n    show(\"Search 'lunch'\", m.search(\"lunch\"))\n\n    print(\"\\n5. Edit: move the taxi expense to December and make it 900\")\n    m.edit_expense(2, date=date(2026, 12, 5), amount=900)\n    print(\"  November total:\", m.monthly_total(2026, 11), \"| December total:\", m.monthly_total(2026, 12))\n\n    print(\"\\n6. Delete: remove the cinema expense\")\n    m.delete_expense(5)\n    show(\"Remaining expenses\", m.expenses)\n    print(\"  November total:\", m.monthly_total(2026, 11))\n    print(\"  Entries - list:\", len(m.expenses), \"| BST:\", len(m.by_date),\n          \"| categories:\", len(m.by_category))\n\n\nif __name__ == \"__main__\":\n    main()",
+  "conftest.py": "",
+  "requirements.txt": "pytest\n",
+  "README.md": "# SpendSmart - Personal Expense Tracker (Phase 2)\n\nData Structures and Algorithms project. Phase 2 = core data structures + algorithms, no UI.\n\n## Setup\n```\npython -m venv venv\nvenv\\Scripts\\activate        # Windows   (Mac/Linux: source venv/bin/activate)\npip install -r requirements.txt\n```\n\n## Run\n```\npython demo.py               # live demo\npython -m pytest -v          # all unit tests\n```\n\n## Structure\n```\nspendsmart/\n  models/expense.py          Expense class (DONE - do not change without telling the leader)\n  ds/dynamic_list.py         custom dynamic array\n  ds/hash_table.py           custom hash table (chaining)\n  ds/bst.py                  custom BST keyed by date\n  algorithms/sorting.py      merge sort / quick sort\n  algorithms/searching.py    keyword linear search\n  algorithms/aggregation.py  min / max / category totals\n  manager.py                 ExpenseManager - ties everything together\ntests/                       one test file per component\ndemo.py                      script used in the live presentation\n```\n\n## Rules\n1. Write the structures FROM SCRATCH. Do not use dict, sorted(), list.sort(), min(), max() inside the custom code.\n2. Work on your own branch: `git checkout -b yourname/component`\n3. Never push directly to main. Open a pull request; someone else reviews.\n4. Every component needs unit tests: empty, duplicates, boundary cases.\n5. Everybody must be able to explain their own code.\n",
+  "spendsmart/manager.py": "import calendar\nfrom datetime import date as date_type\n\nfrom spendsmart.algorithms.aggregation import find_max, find_min, total_amount\nfrom spendsmart.algorithms.searching import search_by_keyword\nfrom spendsmart.algorithms.sorting import merge_sort\nfrom spendsmart.ds.bst import BST\nfrom spendsmart.ds.dynamic_list import DynamicList\nfrom spendsmart.ds.hash_table import HashTable\nfrom spendsmart.models.expense import Expense\n\n\nclass ExpenseManager:\n    \"\"\"Ties the structures together and keeps them IN SYNC:\n        DynamicList  - all expenses in entry order\n        HashTable    - category -> DynamicList of expenses\n        BST          - date -> expenses\n    All three hold the SAME Expense objects. Every add/edit/delete updates all three.\n    \"\"\"\n\n    def __init__(self):\n        self.expenses = DynamicList()\n        self.by_category = HashTable()\n        self.by_date = BST()\n        self._next_id = 1\n\n    # ---------- validation and helpers ----------\n\n    @staticmethod\n    def _validate_amount(amount):\n        if isinstance(amount, bool) or not isinstance(amount, (int, float)) or amount < 0:\n            raise ValueError(\"amount must be a non-negative number\")\n\n    @staticmethod\n    def _validate_category(category):\n        if not isinstance(category, str) or not category.strip():\n            raise ValueError(\"category must be a non-empty string\")\n\n    @staticmethod\n    def _validate_date(expense_date):\n        if not isinstance(expense_date, date_type):\n            raise TypeError(\"date must be a datetime.date\")\n\n    @staticmethod\n    def _validate_description(description):\n        if not isinstance(description, str):\n            raise TypeError(\"description must be a string\")\n\n    @staticmethod\n    def _normalize_category(category):\n        \"\"\"' food ' and 'FOOD' both become 'Food', so they share one category.\"\"\"\n        return category.strip().title()\n\n    def _add_to_category(self, expense):\n        bucket = self.by_category.get(expense.category)\n        if bucket is None:\n            bucket = DynamicList()\n            self.by_category.put(expense.category, bucket)\n        bucket.append(expense)\n\n    def _remove_from_category(self, category, expense_id):\n        bucket = self.by_category.get(category)\n        if bucket is None:\n            return\n        for i in range(len(bucket)):\n            if bucket.get(i).id == expense_id:\n                bucket.remove_at(i)\n                break\n        if len(bucket) == 0:\n            self.by_category.delete(category)\n\n    def _find_expense_index(self, expense_id):\n        \"\"\"Linear search by id in the master list. Returns -1 if not found.\"\"\"\n        for i in range(len(self.expenses)):\n            if self.expenses.get(i).id == expense_id:\n                return i\n        return -1\n\n    # ---------- add / delete / edit ----------\n\n    def add_expense(self, amount, category, date, description=\"\"):\n        \"\"\"Create a new Expense and insert it into the list, hash table and BST.\"\"\"\n        self._validate_amount(amount)\n        self._validate_category(category)\n        self._validate_date(date)\n        self._validate_description(description)\n        category = self._normalize_category(category)\n\n        expense = Expense(\n            id=self._next_id,\n            amount=float(amount),\n            category=category,\n            date=date,\n            description=description,\n        )\n        self._next_id += 1\n\n        self.expenses.append(expense)\n        self._add_to_category(expense)\n        self.by_date.insert(expense.date, expense)\n        return expense\n\n    def delete_expense(self, expense_id):\n        \"\"\"Remove an expense by id from all three structures. Returns True if found.\"\"\"\n        index = self._find_expense_index(expense_id)\n        if index == -1:\n            return False\n\n        expense = self.expenses.remove_at(index)\n        self._remove_from_category(expense.category, expense.id)\n        self.by_date.delete(expense.date, expense)\n        return True\n\n    def edit_expense(self, expense_id, **changes):\n        \"\"\"Update amount, category, date and/or description, keeping all three\n        structures in sync. Returns the updated Expense, or None if the id is\n        not found. Raises ValueError for an unknown field or invalid value.\"\"\"\n        index = self._find_expense_index(expense_id)\n        if index == -1:\n            return None\n\n        allowed = (\"amount\", \"category\", \"date\", \"description\")\n        for key in changes:\n            if key not in allowed:\n                raise ValueError(f\"Cannot edit field: {key}\")\n\n        # Validate everything first, so a bad edit changes nothing.\n        if \"amount\" in changes:\n            self._validate_amount(changes[\"amount\"])\n        if \"category\" in changes:\n            self._validate_category(changes[\"category\"])\n            changes[\"category\"] = self._normalize_category(changes[\"category\"])\n        if \"date\" in changes:\n            self._validate_date(changes[\"date\"])\n        if \"description\" in changes:\n            self._validate_description(changes[\"description\"])\n\n        expense = self.expenses.get(index)\n\n        # Category and date decide WHERE the expense is stored, so it must be\n        # removed from the old place before the field changes, then re-inserted.\n        if \"category\" in changes and changes[\"category\"] != expense.category:\n            self._remove_from_category(expense.category, expense.id)\n            expense.category = changes[\"category\"]\n            self._add_to_category(expense)\n\n        if \"date\" in changes and changes[\"date\"] != expense.date:\n            self.by_date.delete(expense.date, expense)\n            expense.date = changes[\"date\"]\n            self.by_date.insert(expense.date, expense)\n\n        # Amount and description are not used for placement: just update them.\n        if \"amount\" in changes:\n            expense.amount = float(changes[\"amount\"])\n        if \"description\" in changes:\n            expense.description = changes[\"description\"]\n\n        return expense\n\n    # ---------- queries ----------\n\n    def category_total(self, category):\n        \"\"\"Total amount spent in the given category (0.0 if none).\"\"\"\n        self._validate_category(category)\n        category = self._normalize_category(category)\n        bucket = self.by_category.get(category)\n        if bucket is None:\n            return 0.0\n        return total_amount(bucket)\n\n    def monthly_total(self, year, month):\n        \"\"\"Total amount spent in the given month, using the BST range query.\"\"\"\n        if isinstance(year, bool) or not isinstance(year, int) or year < 1:\n            raise ValueError(\"year must be a positive integer\")\n        if isinstance(month, bool) or not isinstance(month, int) or not (1 <= month <= 12):\n            raise ValueError(\"month must be an integer between 1 and 12\")\n\n        last_day = calendar.monthrange(year, month)[1]\n        start = date_type(year, month, 1)\n        end = date_type(year, month, last_day)\n        return total_amount(self.by_date.range_query(start, end))\n\n    def highest_expense(self):\n        \"\"\"The Expense with the largest amount, or None if empty.\"\"\"\n        return find_max(self.expenses)\n\n    def lowest_expense(self):\n        \"\"\"The Expense with the smallest amount, or None if empty.\"\"\"\n        return find_min(self.expenses)\n\n    def sorted_by(self, field):\n        \"\"\"Return a new sorted list. field: 'amount' | 'date' | 'category'.\"\"\"\n        if field == \"amount\":\n            return merge_sort(self.expenses, key=lambda e: e.amount)\n        if field == \"date\":\n            return merge_sort(self.expenses, key=lambda e: e.date)\n        if field == \"category\":\n            return merge_sort(self.expenses, key=lambda e: e.category)\n        raise ValueError(\"field must be 'amount', 'date', or 'category'\")\n\n    def search(self, keyword):\n        \"\"\"Expenses whose description contains keyword (case-insensitive).\"\"\"\n        return search_by_keyword(self.expenses, keyword)",
+  "spendsmart/__init__.py": "",
+  "spendsmart/ds/dynamic_list.py": "class DynamicList:\n    \"\"\"Custom dynamic array. Stores all expenses in the order they were entered.\"\"\"\n\n    def __init__(self, capacity=4):\n        \"\"\"Create an empty list. capacity is the starting size of the backing\n        array and must be at least 1 (raises ValueError otherwise).\"\"\"\n        if capacity < 1:\n            raise ValueError(\"capacity must be at least 1\")\n        self._capacity = capacity          # how many slots the backing array has\n        self._data = [None] * capacity     # the backing array\n        self._size = 0                     # how many slots are actually used\n\n    def append(self, item):\n        \"\"\"Add item at the end. If the array is full, double its capacity first.\n        Time: O(1) amortized (an occasional O(n) copy when growing).\"\"\"\n        if self._size == self._capacity:\n            self._grow()\n        self._data[self._size] = item\n        self._size += 1\n\n    def _grow(self):\n        \"\"\"Double the capacity: make a bigger array and copy every item over.\"\"\"\n        new_capacity = self._capacity * 2\n        new_data = [None] * new_capacity\n        for i in range(self._size):\n            new_data[i] = self._data[i]\n        self._data = new_data\n        self._capacity = new_capacity\n\n    def get(self, index):\n        \"\"\"Return the item at index. Raises IndexError if index is negative or\n        >= len(self). Time: O(1).\"\"\"\n        self._check_index(index)\n        return self._data[index]\n\n    def remove_at(self, index):\n        \"\"\"Remove and return the item at index. Items after it shift one place\n        left to close the gap. Raises IndexError if index is invalid.\n        Time: O(n).\"\"\"\n        self._check_index(index)\n        removed = self._data[index]\n        for i in range(index, self._size - 1):\n            self._data[i] = self._data[i + 1]\n        self._data[self._size - 1] = None  # clear the now-unused last slot\n        self._size -= 1\n        return removed\n\n    def _check_index(self, index):\n        \"\"\"Raise IndexError unless 0 <= index < number of stored items.\"\"\"\n        if index < 0 or index >= self._size:\n            raise IndexError(\"index out of range\")\n\n    def __len__(self):\n        \"\"\"Number of stored items (not the capacity).\"\"\"\n        return self._size\n\n    def __iter__(self):\n        \"\"\"Walk the stored items in insertion order (empty slots are skipped).\"\"\"\n        for i in range(self._size):\n            yield self._data[i]",
+  "spendsmart/ds/hash_table.py": "class HashTable:\n    \"\"\"Custom hash table with separate chaining. Key = category name (str).\n\n    Do NOT use dict. Build your own hash function and buckets.\n    \"\"\"\n\n    def __init__(self, capacity=8):\n        if not isinstance(capacity, int) or isinstance(capacity, bool) or capacity < 1:\n            raise ValueError(\"capacity must be a positive integer\")\n        self.capacity = capacity\n        self.size = 0\n        self.buckets = [[] for _ in range(self.capacity)]\n\n    def _hash(self, key):\n        \"\"\"Turn a string key into a bucket index.\"\"\"\n        \n        # check if it is a string\n        if not isinstance(key, str):\n            raise TypeError(\"Key must be a string\")\n        hash_value = 0\n        for char in key:\n            hash_value = (hash_value * 31 + ord(char)) % self.capacity\n        return hash_value\n\n    def _resize(self):\n        \"\"\"Double the number of buckets and rehash all existing entries.\"\"\"\n        old_buckets = self.buckets\n        self.capacity *= 2\n        self.buckets = [[] for _ in range(self.capacity)]\n        for bucket in old_buckets:\n            for key, value in bucket:\n                index = self._hash(key)\n                self.buckets[index].append([key, value])\n\n    def put(self, key, value):\n        \"\"\"Insert, or update if key already exists. Resize when load factor > 0.75.\"\"\"\n        index = self._hash(key)\n        bucket = self.buckets[index]\n        for entry in bucket:\n            if entry[0] == key:\n                entry[1] = value\n                return\n        bucket.append([key, value])\n        self.size += 1\n        if self.size / self.capacity > 0.75:\n            self._resize()\n\n    def get(self, key):\n        \"\"\"Return value for key, or None if missing.\"\"\"\n        index = self._hash(key)\n        for entry in self.buckets[index]:\n            if entry[0] == key:\n                return entry[1]\n        return None\n\n    def delete(self, key):\n        \"\"\"Remove key. Return True if removed, False if not found.\"\"\"\n        index = self._hash(key)\n        bucket = self.buckets[index]\n        for i, entry in enumerate(bucket):\n            if entry[0] == key:\n                bucket.pop(i)\n                self.size -= 1\n                return True\n        return False\n\n    def contains(self, key):\n        \"\"\"Return True if key exists in the table, False otherwise.\"\"\"\n        index = self._hash(key)\n        for entry in self.buckets[index]:\n            if entry[0] == key:\n                return True\n        return False\n\n    def keys(self):\n        \"\"\"Return all keys.\"\"\"\n        result = []\n        for bucket in self.buckets:\n            for entry in bucket:\n                result.append(entry[0])\n        return result\n\n    def __len__(self):\n        return self.size\n",
+  "spendsmart/ds/bst.py": "class BSTNode:\n    def __init__(self, key, value):\n        self.key = key          # a datetime.date\n        self.values = [value]   # several expenses can share the same date\n        self.left = None\n        self.right = None\n\n\nclass BST:\n    \"\"\"Binary Search Tree keyed by date. Handles duplicate dates via node.values.\"\"\"\n\n    def __init__(self):\n        self.root = None\n        self.size = 0           # number of stored expenses\n\n    def insert(self, key, value):\n        \"\"\"Insert expense under its date. Duplicate date -> append to node.values.\n        Returns True if inserted, False if an expense with the same id is already\n        stored under that date (nothing changes in that case).\"\"\"\n\n        # Empty tree, so the new node becomes the root.\n        if self.root is None:\n            self.root = BSTNode(key, value)\n            self.size += 1\n            return True\n\n        # Walk down the tree until we find the right spot.\n        current = self.root\n        while True:\n            if key < current.key:\n                if current.left is None:\n                    current.left = BSTNode(key, value)\n                    break\n                current = current.left\n            elif key > current.key:\n                if current.right is None:\n                    current.right = BSTNode(key, value)\n                    break\n                current = current.right\n            else:\n                # Same date: refuse the same expense (same id) twice.\n                for existing in current.values:\n                    if existing.id == value.id:\n                        return False\n                current.values.append(value)\n                break\n\n        self.size += 1\n        return True\n\n    def delete(self, key, value):\n        \"\"\"Remove one specific expense under that date.\n        If the node becomes empty, remove the node (0, 1 or 2 children cases).\n        Returns True if something was removed, False otherwise.\"\"\"\n\n        # Step 1: find the node for this date, remembering its parent.\n        parent = None\n        current = self.root\n        while current is not None and current.key != key:\n            parent = current\n            if key < current.key:\n                current = current.left\n            else:\n                current = current.right\n        if current is None:\n            return False\n\n        # Step 2: find the expense with the same id inside this node.\n        index = -1\n        for i in range(len(current.values)):\n            if current.values[i].id == value.id:\n                index = i\n                break\n        if index == -1:\n            return False\n\n        current.values.pop(index)\n        self.size -= 1\n\n        # Step 3: other expenses share this date, so keep the node.\n        if len(current.values) > 0:\n            return True\n\n        # Step 4: the node is empty, so remove the node itself.\n        if current.left is not None and current.right is not None:\n            # Two children: find the in-order successor (smallest date in the\n            # right subtree), copy it into this node, then remove its old spot.\n            successor_parent = current\n            successor = current.right\n            while successor.left is not None:\n                successor_parent = successor\n                successor = successor.left\n\n            current.key = successor.key\n            current.values = successor.values\n\n            if successor_parent.left is successor:\n                successor_parent.left = successor.right\n            else:\n                successor_parent.right = successor.right\n        else:\n            # Zero or one child: the parent links straight to that child.\n            if current.left is not None:\n                child = current.left\n            else:\n                child = current.right\n\n            if parent is None:\n                self.root = child\n            elif parent.left is current:\n                parent.left = child\n            else:\n                parent.right = child\n\n        return True\n\n    def in_order(self):\n        \"\"\"Return all expenses in chronological order (list).\n        Uses a loop with a stack instead of recursion, so a very long chain\n        of dates cannot cause a RecursionError.\"\"\"\n        result = []\n        stack = []\n        current = self.root\n\n        while current is not None or len(stack) > 0:\n            # Go as far left as possible, remembering the path.\n            while current is not None:\n                stack.append(current)\n                current = current.left\n\n            # Visit the node, then move to its right subtree.\n            current = stack.pop()\n            for expense in current.values:\n                result.append(expense)\n            current = current.right\n\n        return result\n\n    def range_query(self, start, end):\n        \"\"\"Return all expenses with start <= date <= end (both included), in\n        chronological order. Skips subtrees that cannot contain matches.\n        Time: O(log n + k) on a reasonably balanced tree, O(n) worst case\n        if dates were inserted in sorted order (the tree becomes a chain).\"\"\"\n\n        # start is greater than end\n        result = []\n        if start > end:\n            return result\n\n        stack = []\n        current = self.root\n\n        while current is not None or len(stack) > 0:\n            while current is not None:\n                stack.append(current)\n                # Only look left if earlier dates could still be in range.\n                if start < current.key:\n                    current = current.left\n                else:\n                    current = None\n\n            current = stack.pop()\n\n            # This node and everything after it is too late: stop.\n            if current.key > end:\n                break\n\n            # This node itself is in range.\n            if current.key >= start:\n                for expense in current.values:\n                    result.append(expense)\n\n            current = current.right\n\n        return result\n\n    def __len__(self):\n        return self.size\n",
+  "spendsmart/ds/__init__.py": "",
+  "spendsmart/algorithms/sorting.py": "def merge_sort(items, key=lambda x: x):\n    arr = []\nfor item in items:\n    arr.append(item)\n\n    def sort(arr):\n    if len(arr) <= 1:\n        return arr\n    mid = len(arr) // 2\n    left = sort(arr[:mid])\n    right = sort(arr[mid:])\n    return merge(left, right)\ndef merge(left, right):\n    result = []\n    i = 0\n    j = 0\n\n    while i < len(left) and j < len(right):\n        if key(left[i]) <= key(right[j]):\n            result.append(left[i])\n            i += 1\n        else:\n            result.append(right[j])\n            j += 1\n\n    while i < len(left):\n        result.append(left[i])\n        i += 1\n\n    while j < len(right):\n        result.append(right[j])\n        j += 1\n\n    return result\nreturn sort(arr)\n\n\n\ndef quick_sort(items, key=lambda x: x):\n    \n    raise NotImplementedError\n",
+  "spendsmart/algorithms/searching.py": "class _DynamicArray:\n    \"\"\"Custom dynamic array built from scratch to collect matches without list.append().\"\"\"\n\n    def __init__(self, capacity=4):\n        self._capacity = capacity\n        self._size = 0\n        self._data = [None] * self._capacity\n\n    def append(self, item):\n        \"\"\"Append item at the end, doubling the backing array when full. O(1) amortized.\"\"\"\n        if self._size == self._capacity:\n            new_capacity = self._capacity * 2\n            new_data = [None] * new_capacity\n            for i in range(self._size):\n                new_data[i] = self._data[i]\n            self._data = new_data\n            self._capacity = new_capacity\n\n        self._data[self._size] = item\n        self._size += 1\n\n    def to_list(self):\n        \"\"\"Return a plain Python list trimmed to the exact number of stored items.\"\"\"\n        result = [None] * self._size\n        for i in range(self._size):\n            result[i] = self._data[i]\n        return result\n\n\ndef _is_blank(text):\n    \"\"\"Return True if text is None, empty, or consists solely of whitespace.\"\"\"\n    if not text:\n        return True\n    for ch in text:\n        if ch not in (\" \", \"\\t\", \"\\n\", \"\\r\", \"\\v\", \"\\f\"):\n            return False\n    return True\n\n\ndef _to_lower_char(ch):\n    \"\"\"Convert an uppercase ASCII letter to lowercase without str.lower().\"\"\"\n    if \"A\" <= ch <= \"Z\":\n        return chr(ord(ch) + 32)\n    return ch\n\n\ndef _to_lower_chars(text):\n    \"\"\"Build a fixed-size character array with ASCII letters lowercased.\"\"\"\n    length = len(text)\n    chars = [None] * length\n    for i in range(length):\n        chars[i] = _to_lower_char(text[i])\n    return chars\n\n\ndef _contains_substring(text, pattern_chars):\n    \"\"\"Case-insensitive linear substring scan over text using a sliding window.\"\"\"\n    text_len = len(text)\n    pattern_len = len(pattern_chars)\n    if pattern_len == 0:\n        return True\n    if pattern_len > text_len:\n        return False\n\n    for start in range(text_len - pattern_len + 1):\n        offset = 0\n        while offset < pattern_len and _to_lower_char(text[start + offset]) == pattern_chars[offset]:\n            offset += 1\n        if offset == pattern_len:\n            return True\n    return False\n\n\ndef search_by_keyword(expenses, keyword):\n    \"\"\"Linear search: return list of expenses whose description contains keyword\n    (case-insensitive). An empty or blank keyword returns []. O(n).\"\"\"\n    if _is_blank(keyword):\n        return []\n\n    target_chars = _to_lower_chars(keyword)\n    matches = _DynamicArray()\n    for expense in expenses:\n        description = expense.description or \"\"\n        if _contains_substring(description, target_chars):\n            matches.append(expense)\n    return matches.to_list()\n",
+  "spendsmart/algorithms/aggregation.py": "_MISSING = object()\n\n\ndef _find_extreme(expenses, key, find_maximum):\n    \"\"\"Single-pass scan returning the item with the largest or smallest key, or None.\"\"\"\n    best = _MISSING\n    best_key = _MISSING\n    for expense in expenses:\n        current_key = key(expense)\n        if best is _MISSING:\n            best = expense\n            best_key = current_key\n        elif (current_key > best_key) if find_maximum else (current_key < best_key):\n            best = expense\n            best_key = current_key\n    return None if best is _MISSING else best\n\n\ndef find_max(expenses, key=lambda e: e.amount):\n    \"\"\"Return the expense with the largest key, or None if empty. O(n). No max().\"\"\"\n    return _find_extreme(expenses, key, find_maximum=True)\n\n\ndef find_min(expenses, key=lambda e: e.amount):\n    \"\"\"Return the expense with the smallest key, or None if empty. O(n). No min().\"\"\"\n    return _find_extreme(expenses, key, find_maximum=False)\n\n\ndef total_amount(expenses):\n    \"\"\"Sum of amounts. 0 for empty input.\"\"\"\n    total = 0\n    for expense in expenses:\n        total += expense.amount\n    return total\n\n\ndef category_totals(expenses, hash_table):\n    \"\"\"Fill the given HashTable with category -> total amount. O(n).\"\"\"\n    for expense in expenses:\n        existing = hash_table.get(expense.category)\n        new_total = expense.amount if existing is None else existing + expense.amount\n        hash_table.put(expense.category, new_total)\n    return hash_table\n",
+  "spendsmart/algorithms/__init__.py": "",
+  "spendsmart/models/expense.py": "from dataclasses import dataclass\nfrom datetime import date\n\n\n@dataclass\nclass Expense:\n    \"\"\"One transaction. Shared by every component - do not change field names.\"\"\"\n    id: int\n    amount: float\n    category: str\n    date: date\n    description: str = \"\"\n",
+  "spendsmart/models/__init__.py": "",
+  "tests/test_dynamic_list.py": "import pytest\n\nfrom spendsmart.ds.dynamic_list import DynamicList\n\n\ndef make_list(*items):\n    dl = DynamicList()\n    for item in items:\n        dl.append(item)\n    return dl\n\n\ndef test_new_list_is_empty():\n    assert len(DynamicList()) == 0\n\n\ndef test_capacity_zero_raises_value_error():\n    with pytest.raises(ValueError):\n        DynamicList(0)\n\n\ndef test_negative_capacity_raises_value_error():\n    with pytest.raises(ValueError):\n        DynamicList(-3)\n\n\ndef test_capacity_one_is_allowed_and_grows():\n    dl = DynamicList(1)\n    for i in range(10):\n        dl.append(i)\n    assert len(dl) == 10\n    assert list(dl) == list(range(10))\n\n\ndef test_get_on_empty_list_raises_index_error():\n    with pytest.raises(IndexError):\n        DynamicList().get(0)\n\n\ndef test_remove_at_on_empty_list_raises_index_error():\n    with pytest.raises(IndexError):\n        DynamicList().remove_at(0)\n\n\ndef test_iterating_empty_list_gives_nothing():\n    assert list(DynamicList()) == []\n\n\ndef test_append_increases_length():\n    dl = DynamicList()\n    dl.append(\"a\")\n    assert len(dl) == 1\n    dl.append(\"b\")\n    assert len(dl) == 2\n\n\ndef test_get_returns_items_in_insertion_order():\n    dl = make_list(\"a\", \"b\", \"c\")\n    assert dl.get(0) == \"a\"\n    assert dl.get(1) == \"b\"\n    assert dl.get(2) == \"c\"\n\n\ndef test_growing_past_capacity_keeps_all_items():\n    dl = DynamicList(4)\n    for i in range(5):\n        dl.append(i)\n    assert len(dl) == 5\n    assert list(dl) == [0, 1, 2, 3, 4]\n\n\ndef test_growing_many_times_keeps_order():\n    dl = DynamicList(2)\n    for i in range(100):\n        dl.append(i)\n    assert len(dl) == 100\n    assert list(dl) == list(range(100))\n    assert dl.get(99) == 99\n\n\ndef test_duplicate_items_are_all_stored():\n    dl = make_list(\"x\", \"x\", \"x\")\n    assert len(dl) == 3\n    assert list(dl) == [\"x\", \"x\", \"x\"]\n\n\ndef test_none_can_be_stored_as_an_item():\n    dl = make_list(None, 1)\n    assert len(dl) == 2\n    assert dl.get(0) is None\n\n\ndef test_get_index_equal_to_length_raises_index_error():\n    dl = make_list(\"a\", \"b\")\n    with pytest.raises(IndexError):\n        dl.get(2)\n\n\ndef test_get_negative_index_raises_index_error():\n    dl = make_list(\"a\", \"b\")\n    with pytest.raises(IndexError):\n        dl.get(-1)\n\n\ndef test_get_does_not_change_the_list():\n    dl = make_list(\"a\", \"b\")\n    dl.get(0)\n    assert len(dl) == 2\n    assert list(dl) == [\"a\", \"b\"]\n\n\ndef test_remove_at_returns_the_removed_item():\n    dl = make_list(\"a\", \"b\", \"c\")\n    assert dl.remove_at(1) == \"b\"\n\n\ndef test_remove_first_element_shifts_others_left():\n    dl = make_list(\"a\", \"b\", \"c\")\n    dl.remove_at(0)\n    assert list(dl) == [\"b\", \"c\"]\n    assert len(dl) == 2\n\n\ndef test_remove_middle_element():\n    dl = make_list(\"a\", \"b\", \"c\", \"d\")\n    dl.remove_at(2)\n    assert list(dl) == [\"a\", \"b\", \"d\"]\n\n\ndef test_remove_last_element():\n    dl = make_list(\"a\", \"b\", \"c\")\n    assert dl.remove_at(2) == \"c\"\n    assert list(dl) == [\"a\", \"b\"]\n    assert len(dl) == 2\n\n\ndef test_remove_only_element_leaves_empty_list():\n    dl = make_list(\"a\")\n    assert dl.remove_at(0) == \"a\"\n    assert len(dl) == 0\n    assert list(dl) == []\n\n\ndef test_removed_slot_is_not_reachable_after_remove():\n    dl = make_list(\"a\", \"b\")\n    dl.remove_at(1)\n    with pytest.raises(IndexError):\n        dl.get(1)\n\n\ndef test_remove_at_index_equal_to_length_raises_index_error():\n    dl = make_list(\"a\", \"b\")\n    with pytest.raises(IndexError):\n        dl.remove_at(2)\n\n\ndef test_remove_at_negative_index_raises_index_error():\n    dl = make_list(\"a\", \"b\")\n    with pytest.raises(IndexError):\n        dl.remove_at(-1)\n\n\ndef test_failed_remove_does_not_change_the_list():\n    dl = make_list(\"a\", \"b\")\n    with pytest.raises(IndexError):\n        dl.remove_at(5)\n    assert list(dl) == [\"a\", \"b\"]\n\n\ndef test_append_after_remove_works():\n    dl = make_list(\"a\", \"b\", \"c\")\n    dl.remove_at(0)\n    dl.append(\"d\")\n    assert list(dl) == [\"b\", \"c\", \"d\"]\n\n\ndef test_remove_after_growing_works():\n    dl = DynamicList(2)\n    for i in range(10):\n        dl.append(i)\n    assert dl.remove_at(5) == 5\n    assert list(dl) == [0, 1, 2, 3, 4, 6, 7, 8, 9]\n    assert len(dl) == 9\n\n\ndef test_remove_everything_one_by_one_from_the_front():\n    dl = make_list(1, 2, 3, 4, 5, 6)\n    for expected in [1, 2, 3, 4, 5, 6]:\n        assert dl.remove_at(0) == expected\n    assert len(dl) == 0\n\n\ndef test_len_counts_items_not_capacity():\n    dl = DynamicList(100)\n    dl.append(\"a\")\n    assert len(dl) == 1\n\n\ndef test_iteration_only_walks_filled_part():\n    dl = DynamicList(10)\n    dl.append(1)\n    dl.append(2)\n    assert list(dl) == [1, 2]\n\n\ndef test_for_loop_works_and_keeps_insertion_order():\n    dl = make_list(\"x\", \"y\", \"z\")\n    seen = []\n    for item in dl:\n        seen.append(item)\n    assert seen == [\"x\", \"y\", \"z\"]\n\n\ndef test_can_iterate_twice():\n    dl = make_list(1, 2, 3)\n    assert list(dl) == [1, 2, 3]\n    assert list(dl) == [1, 2, 3]\n",
+  "tests/test_hash_table.py": "#  Contains different tests for the HashTable class in the spendsmart.ds module.\n\nfrom spendsmart.ds.hash_table import HashTable\nimport pytest\n\n# Test for basic functionality of the hash table\ndef test_empty_and_missing():\n    table = HashTable()\n    assert len(table) == 0\n    assert table.get(\"missing\") is None\n    assert table.delete(\"missing\") is False\n\n# Test for adding, updating, and deleting entries in the hash table\ndef test_put_update_and_delete():\n    table = HashTable()\n    table.put(\"Food\", 10)\n    table.put(\"Food\", 25)\n    assert len(table) == 1\n    assert table.get(\"Food\") == 25\n    assert table.contains(\"Food\")\n    assert table.delete(\"Food\")\n    assert not table.contains(\"Food\")\n\n# Test for collision handling and resizing of the hash table\ndef test_collision_and_resize():\n    table = HashTable(2)\n    table.put(\"a\", 1)\n    table.put(\"c\", 3)\n    assert table.get(\"a\") == 1 and table.get(\"c\") == 3\n    for i in range(20): table.put(\"key\" + str(i), i)\n    assert table.capacity > 2\n    for i in range(20): assert table.get(\"key\" + str(i)) == i\n\n# Test for deleting an entry from a chain in the hash table\ndef test_delete_from_chain():\n    table = HashTable(1)\n    table.put(\"first\", 1); table.put(\"middle\", 2); table.put(\"last\", 3)\n    assert table.delete(\"middle\")\n    assert table.get(\"first\") == 1 and table.get(\"last\") == 3\n\n# Test for handling non-string keys in the hash table\ndef test_non_string_key():\n    with pytest.raises(TypeError): HashTable().put(2, \"x\")\n",
+  "tests/test_bst.py": "import unittest\nfrom datetime import date\n\nfrom bst import BST\n\n\nclass Expense:\n    \"\"\"A tiny expense. Your delete() compares expenses by .id.\"\"\"\n\n    def __init__(self, id, amount=0):\n        self.id = id\n        self.amount = amount\n\n\ndef day(n):\n    \"\"\"Shortcut: day(5) -> January 5, 2024.\"\"\"\n    return date(2024, 1, n)\n\n\ndef ids(expenses):\n    \"\"\"Turn a list of expenses into a list of ids, easier to compare.\"\"\"\n    return [e.id for e in expenses]\n\n\ndef make_tree():\n    \"\"\"Build this tree (each node holds one expense whose id = the day):\n\n            10\n           /  \\\\\n          5    15\n         / \\\\\n        3   7\n    \"\"\"\n    tree = BST()\n    for n in [10, 5, 15, 3, 7]:\n        tree.insert(day(n), Expense(n))\n    return tree\n\n# test insertion\nclass TestInsert(unittest.TestCase):\n    def test_empty_tree(self):\n        tree = BST()\n        self.assertIsNone(tree.root)\n        self.assertEqual(len(tree), 0)\n\n    def test_first_insert_becomes_root(self):\n        tree = BST()\n        tree.insert(day(10), Expense(1))\n        self.assertEqual(tree.root.key, day(10))\n        self.assertEqual(len(tree), 1)\n\n    def test_smaller_goes_left_larger_goes_right(self):\n        tree = make_tree()\n        self.assertEqual(tree.root.left.key, day(5))\n        self.assertEqual(tree.root.right.key, day(15))\n        self.assertEqual(tree.root.left.left.key, day(3))\n        self.assertEqual(tree.root.left.right.key, day(7))\n\n    def test_same_date_goes_in_same_node(self):\n        tree = BST()\n        tree.insert(day(10), Expense(1))\n        tree.insert(day(10), Expense(2))\n        self.assertEqual(ids(tree.root.values), [1, 2])\n        self.assertIsNone(tree.root.left)\n        self.assertIsNone(tree.root.right)\n\n    def test_size_counts_expenses(self):\n        tree = make_tree()\n        self.assertEqual(len(tree), 5)\n        tree.insert(day(10), Expense(99))\n        self.assertEqual(len(tree), 6)\n\n# test in order method\nclass TestInOrder(unittest.TestCase):\n    def test_empty(self):\n        self.assertEqual(BST().in_order(), [])\n\n    def test_sorted_by_date(self):\n        tree = make_tree()\n        self.assertEqual(ids(tree.in_order()), [3, 5, 7, 10, 15])\n\n    def test_includes_duplicate_dates(self):\n        tree = make_tree()\n        tree.insert(day(5), Expense(50))\n        self.assertEqual(ids(tree.in_order()), [3, 5, 50, 7, 10, 15])\n        \n# test deletion\nclass TestDelete(unittest.TestCase):\n    def test_delete_one_of_two_expenses_on_same_date(self):\n        tree = make_tree()\n        tree.insert(day(5), Expense(50))\n        result = tree.delete(day(5), Expense(5))\n        self.assertTrue(result)\n        self.assertEqual(ids(tree.root.left.values), [50])  # node is kept\n        self.assertEqual(len(tree), 5)\n\n    def test_delete_leaf(self):\n        tree = make_tree()\n        tree.delete(day(3), Expense(3))\n        self.assertIsNone(tree.root.left.left)\n        self.assertEqual(ids(tree.in_order()), [5, 7, 10, 15])\n        self.assertEqual(len(tree), 4)\n\n    def test_delete_node_with_one_child(self):\n        tree = make_tree()\n        tree.insert(day(1), Expense(1))  # now 3 has one child (1)\n        tree.delete(day(3), Expense(3))\n        self.assertEqual(tree.root.left.left.key, day(1))\n        self.assertEqual(ids(tree.in_order()), [1, 5, 7, 10, 15])\n\n    def test_delete_node_with_two_children(self):\n        tree = make_tree()\n        tree.delete(day(5), Expense(5))  # 5 has children 3 and 7\n        self.assertEqual(tree.root.left.key, day(7))  # successor takes its place\n        self.assertEqual(ids(tree.in_order()), [3, 7, 10, 15])\n        self.assertEqual(len(tree), 4)\n\n    def test_delete_root(self):\n        tree = make_tree()\n        tree.delete(day(10), Expense(10))\n        self.assertEqual(tree.root.key, day(15))  # successor becomes the root\n        self.assertEqual(ids(tree.in_order()), [3, 5, 7, 15])\n\n    def test_delete_only_node(self):\n        tree = BST()\n        tree.insert(day(1), Expense(1))\n        tree.delete(day(1), Expense(1))\n        self.assertIsNone(tree.root)\n        self.assertEqual(len(tree), 0)\n\n    def test_delete_date_not_in_tree(self):\n        tree = make_tree()\n        self.assertFalse(tree.delete(day(30), Expense(1)))\n        self.assertEqual(len(tree), 5)\n\n    def test_delete_wrong_id_on_existing_date(self):\n        tree = make_tree()\n        self.assertFalse(tree.delete(day(10), Expense(999)))\n        self.assertEqual(len(tree), 5)\n\n# test ranged query\nclass TestRangeQuery(unittest.TestCase):\n    def test_empty_tree(self):\n        self.assertEqual(BST().range_query(day(1), day(31)), [])\n\n    def test_month_boundary(self):\n        # Feb 1 is inserted first even though its day number (1) is smaller\n        # than Jan 31's (31). The tree must compare full dates, not day numbers.\n        jan31 = date(2024, 1, 31)\n        feb1 = date(2024, 2, 1)\n        tree = BST()\n        tree.insert(feb1, Expense(1))\n        tree.insert(jan31, Expense(31))\n        self.assertEqual(ids(tree.in_order()), [31, 1])\n        self.assertEqual(ids(tree.range_query(jan31, jan31)), [31])\n        self.assertEqual(ids(tree.range_query(feb1, feb1)), [1])\n        self.assertEqual(ids(tree.range_query(jan31, feb1)), [31, 1])\n\n    def test_basic_range(self):\n        tree = make_tree()\n        result = tree.range_query(day(4), day(10))\n        self.assertEqual(ids(result), [5, 7, 10])\n\n    def test_range_is_inclusive(self):\n        tree = make_tree()\n        result = tree.range_query(day(5), day(10))\n        self.assertEqual(ids(result), [5, 7, 10])\n\n    def test_single_day(self):\n        tree = make_tree()\n        self.assertEqual(ids(tree.range_query(day(7), day(7))), [7])\n\n    def test_no_matches(self):\n        tree = make_tree()\n        self.assertEqual(tree.range_query(day(11), day(14)), [])\n\n    def test_everything(self):\n        tree = make_tree()\n        result = tree.range_query(day(1), day(31))\n        self.assertEqual(ids(result), [3, 5, 7, 10, 15])\n\n    def test_start_after_end(self):\n        tree = make_tree()\n        self.assertEqual(tree.range_query(day(15), day(5)), [])\n\n    def test_includes_duplicate_dates(self):\n        tree = make_tree()\n        tree.insert(day(7), Expense(70))\n        result = tree.range_query(day(7), day(7))\n        self.assertEqual(ids(result), [7, 70])\n\nif __name__ == \"__main__\":\n    unittest.main()\n",
+  "tests/test_algorithms.py": "# TODO (owners): sort empty / single / duplicates (stability), already sorted\n\nfrom datetime import date\n\nfrom spendsmart.models.expense import Expense\nfrom spendsmart.algorithms.searching import search_by_keyword\nfrom spendsmart.algorithms.aggregation import (\n    category_totals,\n    find_max,\n    find_min,\n    total_amount,\n)\n\n\nclass _StubHashTable:\n    \"\"\"Minimal HashTable stub matching HashTable's public interface for unit tests.\"\"\"\n\n    def __init__(self):\n        self._capacity = 4\n        self._size = 0\n        self._items = [None] * self._capacity\n\n    def put(self, key, value):\n        for i in range(self._size):\n            pair = self._items[i]\n            if pair[0] == key:\n                pair[1] = value\n                return\n        if self._size == self._capacity:\n            new_capacity = self._capacity * 2\n            new_items = [None] * new_capacity\n            for i in range(self._size):\n                new_items[i] = self._items[i]\n            self._items = new_items\n            self._capacity = new_capacity\n        self._items[self._size] = [key, value]\n        self._size += 1\n\n    def get(self, key):\n        for i in range(self._size):\n            pair = self._items[i]\n            if pair[0] == key:\n                return pair[1]\n        return None\n\n    def contains(self, key):\n        for i in range(self._size):\n            if self._items[i][0] == key:\n                return True\n        return False\n\n    def keys(self):\n        result = [None] * self._size\n        for i in range(self._size):\n            result[i] = self._items[i][0]\n        return result\n\n    def __len__(self):\n        return self._size\n\n\nclass _NonIndexableIterable:\n    \"\"\"Minimal iterable mimicking DynamicList iteration without indexing.\"\"\"\n\n    def __init__(self, items):\n        self._items = list(items)\n\n    def __iter__(self):\n        for item in self._items:\n            yield item\n\n    def __len__(self):\n        return len(self._items)\n\n\ndef _sample_expenses():\n    return [\n        Expense(1, 12.50, \"Food\", date(2026, 10, 1), \"Morning Coffee\"),\n        Expense(2, 120.00, \"Rent\", date(2026, 10, 2), \"Monthly dorm rent\"),\n        Expense(3, 8.75, \"Transport\", date(2026, 10, 3), \"Bus ticket\"),\n        Expense(4, 15.25, \"Food\", date(2026, 10, 4), \"coffee and pastry\"),\n        Expense(5, 120.00, \"Entertainment\", date(2026, 10, 5), \"Concert Ticket\"),\n    ]\n\n\n# --- search_by_keyword tests ---\n\ndef test_search_empty_iterable():\n    assert search_by_keyword([], \"coffee\") == []\n    assert search_by_keyword((x for x in []), \"coffee\") == []\n\n\ndef test_search_no_match():\n    expenses = _sample_expenses()\n    assert search_by_keyword(expenses, \"groceries\") == []\n\n\ndef test_search_case_insensitive_and_preserves_order():\n    expenses = _sample_expenses()\n    results = search_by_keyword(expenses, \"COFFEE\")\n    assert [e.id for e in results] == [1, 4]\n\n\ndef test_search_partial_substring_and_generator():\n    expenses = _sample_expenses()\n    results = search_by_keyword((e for e in expenses), \"tick\")\n    assert [e.id for e in results] == [3, 5]\n\n\ndef test_search_empty_or_blank_keyword_returns_empty():\n    expenses = _sample_expenses()\n    assert search_by_keyword(expenses, \"\") == []\n    assert search_by_keyword(expenses, \"   \") == []\n    assert search_by_keyword(expenses, \"\\t\\n\") == []\n    assert search_by_keyword(expenses, None) == []\n\n\ndef test_search_keyword_at_start_middle_end_and_custom_iterable():\n    expenses = _NonIndexableIterable([\n        Expense(1, 9.0, \"Food\", date(2026, 10, 1), \"Lunch with team\"),\n        Expense(2, 11.0, \"Food\", date(2026, 10, 2), \"Team lunch break\"),\n        Expense(3, 7.5, \"Food\", date(2026, 10, 3), \"Quick LUNCH\"),\n        Expense(4, 4.0, \"Food\", date(2026, 10, 4), \"Dinner\"),\n    ])\n    results = search_by_keyword(expenses, \"lunch\")\n    assert [e.id for e in results] == [1, 2, 3]\n\n\ndef test_search_none_keyword_or_empty_description():\n    expenses = [\n        Expense(1, 5.0, \"Misc\", date(2026, 10, 1), \"\"),\n        Expense(2, 10.0, \"Food\", date(2026, 10, 2), \"Lunch\"),\n    ]\n    assert search_by_keyword(expenses, None) == []\n    assert search_by_keyword(expenses, \"lunch\") == [expenses[1]]\n\n\ndef test_search_substring_boundaries_and_backtracking():\n    expenses = [\n        Expense(1, 3.0, \"Misc\", date(2026, 10, 1), \"Tea\"),\n        Expense(2, 4.0, \"Misc\", date(2026, 10, 2), \"aaab\"),\n        Expense(3, 5.0, \"Food\", date(2026, 10, 3), \"Snack bar\"),\n    ]\n    assert search_by_keyword(expenses, \"long keyword\") == []\n    assert [e.id for e in search_by_keyword(expenses, \"aab\")] == [2]\n    assert [e.id for e in search_by_keyword(expenses, \"bar\")] == [3]\n    assert search_by_keyword(expenses, \"\") == []\n\n\ndef test_search_many_matches_triggers_dynamic_array_resize():\n    expenses = [\n        Expense(i, float(i), \"Food\", date(2026, 10, 1), f\"Coffee #{i}\")\n        for i in range(1, 12)\n    ]\n    results = search_by_keyword(expenses, \"COFFEE #\")\n    assert type(results) is list\n    assert len(results) == 11\n    assert [e.id for e in results] == list(range(1, 12))\n\n\ndef test_search_whitespace_and_ascii_case_folding():\n    expenses = [\n        Expense(1, 6.0, \"Misc\", date(2026, 10, 1), \"AZ_az-09!\"),\n        Expense(2, 8.0, \"Misc\", date(2026, 10, 2), \"Other\"),\n    ]\n    assert search_by_keyword(expenses, \" \\t\\n\\r\\v\\f \") == []\n    assert [e.id for e in search_by_keyword(expenses, \"az_AZ-09!\")] == [1]\n\n\n# --- find_max and find_min tests ---\n\ndef test_find_max_and_min_empty():\n    assert find_max([]) is None\n    assert find_min([]) is None\n    assert find_max((x for x in [])) is None\n    assert find_min((x for x in [])) is None\n\n\ndef test_find_max_and_min_single_element():\n    only = Expense(1, 42.0, \"Food\", date(2026, 10, 1), \"Dinner\")\n    assert find_max([only]) is only\n    assert find_min([only]) is only\n\n\ndef test_find_max_and_min_multiple_and_ties():\n    expenses = _sample_expenses()\n    # Tie on max (120.00 at id=2 and id=5) should return the first occurrence (id=2)\n    highest = find_max(expenses)\n    lowest = find_min(expenses)\n    assert highest is expenses[1]\n    assert lowest is expenses[2]\n\n    # Tie on min should also return the first occurrence\n    tied_min = [\n        Expense(10, 5.0, \"Food\", date(2026, 10, 1), \"Tea\"),\n        Expense(11, 5.0, \"Food\", date(2026, 10, 2), \"Water\"),\n    ]\n    assert find_min(tied_min) is tied_min[0]\n\n\ndef test_find_max_and_min_custom_key_and_generator():\n    expenses = _sample_expenses()\n    latest = find_max((e for e in expenses), key=lambda e: e.date)\n    earliest = find_min((e for e in expenses), key=lambda e: e.date)\n    assert latest is expenses[4]\n    assert earliest is expenses[0]\n\n\ndef test_find_max_and_min_negative_and_zero_values():\n    items = [\n        Expense(1, -10.0, \"Adjustment\", date(2026, 10, 1), \"Refund\"),\n        Expense(2, 0.0, \"Misc\", date(2026, 10, 2), \"Free sample\"),\n        Expense(3, -25.0, \"Adjustment\", date(2026, 10, 3), \"Chargeback\"),\n    ]\n    assert find_max(_NonIndexableIterable(items)) is items[1]\n    assert find_min(_NonIndexableIterable(items)) is items[2]\n\n    zeros = [\n        Expense(10, 0.0, \"Misc\", date(2026, 10, 1), \"Zero A\"),\n        Expense(11, 0.0, \"Misc\", date(2026, 10, 2), \"Zero B\"),\n    ]\n    assert find_max(zeros) is zeros[0]\n    assert find_min(zeros) is zeros[0]\n\n\n# --- total_amount tests ---\n\ndef test_total_amount_empty_and_single():\n    assert total_amount([]) == 0\n    assert total_amount((x for x in [])) == 0\n    assert abs(total_amount([Expense(1, 19.99, \"Food\", date(2026, 10, 1), \"Meal\")]) - 19.99) < 0.001\n\n\ndef test_total_amount_multiple_and_float_tolerance():\n    expenses = _sample_expenses()\n    assert abs(total_amount(expenses) - 276.50) < 0.001\n    assert abs(total_amount(_NonIndexableIterable(expenses)) - 276.50) < 0.001\n\n    float_items = [\n        Expense(1, 0.1, \"Food\", date(2026, 10, 1), \"Item 1\"),\n        Expense(2, 0.2, \"Food\", date(2026, 10, 2), \"Item 2\"),\n        Expense(3, 0.0, \"Food\", date(2026, 10, 3), \"Free\"),\n    ]\n    assert abs(total_amount(float_items) - 0.3) < 0.001\n\n\n# --- category_totals tests ---\n\ndef test_category_totals_empty():\n    ht = _StubHashTable()\n    returned = category_totals([], ht)\n    assert returned is ht\n    assert len(ht) == 0\n\n\ndef test_category_totals_groups_and_sums():\n    ht = _StubHashTable()\n    expenses = _sample_expenses()\n    category_totals(_NonIndexableIterable(expenses), ht)\n\n    assert len(ht) == 4\n    assert abs(ht.get(\"Food\") - 27.75) < 0.001\n    assert abs(ht.get(\"Rent\") - 120.00) < 0.001\n    assert abs(ht.get(\"Transport\") - 8.75) < 0.001\n    assert abs(ht.get(\"Entertainment\") - 120.00) < 0.001\n    assert ht.get(\"Missing\") is None\n\n\ndef test_category_totals_zero_float_tolerance_and_existing_table():\n    ht = _StubHashTable()\n    ht.put(\"Food\", 10.0)\n    expenses = [\n        Expense(1, 0.1, \"Misc\", date(2026, 10, 1), \"Candy\"),\n        Expense(2, 0.0, \"ZeroCat\", date(2026, 10, 2), \"Freebie\"),\n        Expense(3, 0.2, \"Misc\", date(2026, 10, 3), \"Gum\"),\n        Expense(4, 5.5, \"Food\", date(2026, 10, 4), \"Snack\"),\n        Expense(5, 2.5, \"ZeroCat\", date(2026, 10, 5), \"Addon\"),\n    ]\n    category_totals(expenses, ht)\n    assert abs(ht.get(\"Food\") - 15.5) < 0.001\n    assert abs(ht.get(\"Misc\") - 0.3) < 0.001\n    assert abs(ht.get(\"ZeroCat\") - 2.5) < 0.001\n",
+  "tests/test_expense.py": "from datetime import date\nfrom spendsmart.models.expense import Expense\n\n\ndef test_expense_fields():\n    e = Expense(1, 50.0, \"Food\", date(2026, 11, 1), \"lunch\")\n    assert e.amount == 50.0 and e.category == \"Food\"\n",
+  "tests/test_manager.py": "\"\"\"Live demo for the Phase 2 presentation. Run: python demo.py\"\"\"\nfrom datetime import date\n\nfrom spendsmart.manager import ExpenseManager\n\n\ndef show(title, expenses):\n    print(f\"\\n{title}\")\n    for e in expenses:\n        print(f\"  #{e.id}  {e.date}  {e.category:<13} {e.amount:>8.2f}  {e.description}\")\n\n\ndef main():\n    m = ExpenseManager()\n\n    print(\"1. Adding expenses\")\n    m.add_expense(50, \"Food\", date(2026, 11, 1), \"lunch\")\n    m.add_expense(800, \"Transport\", date(2026, 11, 3), \"taxi\")\n    m.add_expense(200, \"food\", date(2026, 11, 3), \"dinner with friends\")   # same date, lowercase category\n    m.add_expense(1000, \"Rent\", date(2026, 12, 1), \"december rent\")\n    m.add_expense(35.5, \"Entertainment\", date(2026, 11, 20), \"cinema\")\n    show(\"All expenses (entry order)\", m.expenses)\n\n    print(\"\\n2. Totals\")\n    print(\"  Food total:       \", m.category_total(\"Food\"))\n    print(\"  November total:   \", m.monthly_total(2026, 11))\n    print(\"  December total:   \", m.monthly_total(2026, 12))\n\n    print(\"\\n3. Highest and lowest\")\n    print(\"  Highest:\", m.highest_expense().description, m.highest_expense().amount)\n    print(\"  Lowest: \", m.lowest_expense().description, m.lowest_expense().amount)\n\n    print(\"\\n4. Sorted views and search\")\n    show(\"Sorted by amount\", m.sorted_by(\"amount\"))\n    show(\"Sorted by date\", m.sorted_by(\"date\"))\n    show(\"Search 'lunch'\", m.search(\"lunch\"))\n\n    print(\"\\n5. Edit: move the taxi expense to December and make it 900\")\n    m.edit_expense(2, date=date(2026, 12, 5), amount=900)\n    print(\"  November total:\", m.monthly_total(2026, 11), \"| December total:\", m.monthly_total(2026, 12))\n\n    print(\"\\n6. Delete: remove the cinema expense\")\n    m.delete_expense(5)\n    show(\"Remaining expenses\", m.expenses)\n    print(\"  November total:\", m.monthly_total(2026, 11))\n    print(\"  Entries - list:\", len(m.expenses), \"| BST:\", len(m.by_date),\n          \"| categories:\", len(m.by_category))\n\n\nif __name__ == \"__main__\":\n    main()",
+  "tests/__init__.py": ""
+};
+
+    let currentDir = "";
+    let currentFile = "spendsmart/manager.py";
+
+    const PY_KEYWORDS = new Set([
+      "False", "None", "True", "and", "as", "assert", "async", "await",
+      "break", "class", "continue", "def", "del", "elif", "else", "except",
+      "finally", "for", "from", "global", "if", "import", "in", "is",
+      "lambda", "nonlocal", "not", "or", "pass", "raise", "return", "try",
+      "while", "with", "yield"
+    ]);
+
+    const PY_BUILTINS = new Set([
+      "self", "cls", "abs", "all", "any", "bool", "chr", "dict", "enumerate",
+      "float", "int", "isinstance", "len", "list", "max", "min", "object",
+      "ord", "print", "range", "set", "str", "sum", "tuple", "type",
+      "ValueError", "TypeError", "IndexError", "NotImplementedError", "Exception"
+    ]);
+
+    /**
+     * Exact character-preserving Python tokenizer.
+     * Returns an array of lines, where each line is an array of [tokenClass, exactText].
+     * Concatenating all token text joined by "\n" is guaranteed identical to source.
+     */
+    function tokenizePython(source) {
+      const tokens = []; // flat stream of [cls, text]
+      const n = source.length;
+      let i = 0;
+      let expectDefName = false;
+
+      function pushTok(cls, text) {
+        if (!text) return;
+        tokens.push([cls, text]);
+      }
+
+      while (i < n) {
+        const ch = source[i];
+
+        // Comment to end of line
+        if (ch === "#") {
+          let j = i;
+          while (j < n && source[j] !== "\n") j++;
+          pushTok("tok-cmt", source.slice(i, j));
+          i = j;
+          expectDefName = false;
+          continue;
+        }
+
+        // Decorator at line start (or after spaces)
+        if (ch === "@") {
+          let j = i + 1;
+          while (j < n && /[A-Za-z0-9_.]/.test(source[j])) j++;
+          pushTok("tok-dec", source.slice(i, j));
+          i = j;
+          continue;
+        }
+
+        // String prefix (f, r, b, u, fr, rf, etc.) followed by quote
+        if (/[fFrRbBuU]/.test(ch)) {
+          let pLen = 0;
+          if (i + 1 < n && (source[i + 1] === '"' || source[i + 1] === "'")) pLen = 1;
+          else if (i + 2 < n && /[fFrRbBuU]/.test(source[i + 1]) && (source[i + 2] === '"' || source[i + 2] === "'")) pLen = 2;
+          if (pLen > 0) {
+            const q = source[i + pLen];
+            const isTriple = source.slice(i + pLen, i + pLen + 3) === q.repeat(3);
+            let j = i + pLen + (isTriple ? 3 : 1);
+            while (j < n) {
+              if (source[j] === "\\") { j += 2; continue; }
+              if (isTriple) {
+                if (source.slice(j, j + 3) === q.repeat(3)) { j += 3; break; }
+              } else {
+                if (source[j] === q || source[j] === "\n") {
+                  if (source[j] === q) j++;
+                  break;
+                }
+              }
+              j++;
+            }
+            pushTok("tok-str", source.slice(i, j));
+            i = j;
+            expectDefName = false;
+            continue;
+          }
+        }
+
+        // Quoted string (single or triple)
+        if (ch === '"' || ch === "'") {
+          const isTriple = source.slice(i, i + 3) === ch.repeat(3);
+          let j = i + (isTriple ? 3 : 1);
+          while (j < n) {
+            if (source[j] === "\\") { j += 2; continue; }
+            if (isTriple) {
+              if (source.slice(j, j + 3) === ch.repeat(3)) { j += 3; break; }
+            } else {
+              if (source[j] === ch || source[j] === "\n") {
+                if (source[j] === ch) j++;
+                break;
+              }
+            }
+            j++;
+          }
+          pushTok("tok-str", source.slice(i, j));
+          i = j;
+          expectDefName = false;
+          continue;
+        }
+
+        // Numbers
+        if (/[0-9]/.test(ch)) {
+          let j = i + 1;
+          while (j < n && /[0-9._eExXbBoOa-fA-F]/.test(source[j])) j++;
+          pushTok("tok-num", source.slice(i, j));
+          i = j;
+          expectDefName = false;
+          continue;
+        }
+
+        // Identifiers & keywords
+        if (/[A-Za-z_]/.test(ch)) {
+          let j = i + 1;
+          while (j < n && /[A-Za-z0-9_]/.test(source[j])) j++;
+          const word = source.slice(i, j);
+          if (expectDefName) {
+            pushTok("tok-def", word);
+            expectDefName = false;
+          } else if (PY_KEYWORDS.has(word)) {
+            pushTok("tok-kw", word);
+            if (word === "def" || word === "class") expectDefName = true;
+          } else if (PY_BUILTINS.has(word)) {
+            pushTok("tok-bi", word);
+          } else {
+            pushTok("", word);
+          }
+          i = j;
+          continue;
+        }
+
+        // Operators / punctuation
+        if ("+-*/%=<>!&|^~:".includes(ch)) {
+          pushTok("tok-op", ch);
+          i++;
+          continue;
+        }
+
+        // Whitespace, newlines, parentheses, commas, etc.
+        pushTok("", ch);
+        i++;
+      }
+
+      // Split flat tokens into lines cleanly without modifying any character
+      const lines = [[]];
+      for (const [cls, text] of tokens) {
+        const parts = text.split("\n");
+        for (let p = 0; p < parts.length; p++) {
+          if (p > 0) lines.push([]);
+          if (parts[p].length > 0) lines[lines.length - 1].push([cls, parts[p]]);
+        }
+      }
+      return lines;
+    }
+
+    function tokenizePlain(source) {
+      return source.split("\n").map(line => (line.length ? [["", line]] : []));
+    }
+
+    function renderBreadcrumbs() {
+      const bc = document.getElementById("breadcrumbs");
+      bc.innerHTML = "";
+      const parts = currentDir ? currentDir.split("/") : [];
+
+      function addCrumb(label, path, isLast) {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "crumb-btn" + (isLast ? " active" : "");
+        btn.textContent = label;
+        btn.addEventListener("click", () => {
+          currentDir = path;
+          renderDirectory();
+        });
+        bc.appendChild(btn);
+      }
+
+      addCrumb("SpendSmart/", "", parts.length === 0);
+      let accum = "";
+      parts.forEach((part, idx) => {
+        const sep = document.createElement("span");
+        sep.className = "crumb-sep";
+        sep.textContent = "/";
+        bc.appendChild(sep);
+        accum = accum ? `${accum}/${part}` : part;
+        addCrumb(`${part}/`, accum, idx === parts.length - 1);
+      });
+    }
+
+    function renderDirectory() {
+      renderBreadcrumbs();
+      const dir = DIRS[currentDir];
+      document.getElementById("dir-heading").textContent = currentDir ? `/${currentDir}/` : "/";
+      document.getElementById("dir-counts").textContent =
+        `${dir.dirs.length} dir · ${dir.files.length} files`;
+
+      const dirList = document.getElementById("dir-buttons");
+      const fileList = document.getElementById("file-buttons");
+      const divider = document.getElementById("nav-divider");
+      dirList.innerHTML = "";
+      fileList.innerHTML = "";
+
+      // Parent folder shortcut button when inside a subdirectory
+      if (currentDir !== "") {
+        const parentPath = currentDir.includes("/") ? currentDir.slice(0, currentDir.lastIndexOf("/")) : "";
+        const upBtn = document.createElement("button");
+        upBtn.type = "button";
+        upBtn.className = "nav-btn dir-btn";
+        upBtn.innerHTML = '<span class="nav-left"><span class="nav-icon">↩</span><span class="nav-name">.. (Parent)</span></span><span class="nav-meta">up</span>';
+        upBtn.addEventListener("click", () => {
+          currentDir = parentPath;
+          renderDirectory();
+        });
+        dirList.appendChild(upBtn);
+      }
+
+      for (const subPath of dir.dirs) {
+        const sub = DIRS[subPath];
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "nav-btn dir-btn";
+        const totalItems = sub.dirs.length + sub.files.length;
+
+        const left = document.createElement("span");
+        left.className = "nav-left";
+        const icon = document.createElement("span");
+        icon.className = "nav-icon";
+        icon.textContent = "📁";
+        const name = document.createElement("span");
+        name.className = "nav-name";
+        name.textContent = `${sub.name}/`;
+        left.appendChild(icon);
+        left.appendChild(name);
+
+        const meta = document.createElement("span");
+        meta.className = "nav-meta";
+        meta.textContent = `${totalItems} items →`;
+
+        btn.appendChild(left);
+        btn.appendChild(meta);
+        btn.addEventListener("click", () => {
+          currentDir = subPath;
+          renderDirectory();
+        });
+        dirList.appendChild(btn);
+      }
+
+      divider.style.display = (dirList.children.length > 0 && dir.files.length > 0) ? "block" : "none";
+
+      for (const filePath of dir.files) {
+        const text = FILES[filePath] || "";
+        const lineCount = text.length === 0 ? 0 : text.split("\n").length;
+        const baseName = filePath.includes("/") ? filePath.slice(filePath.lastIndexOf("/") + 1) : filePath;
+
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "nav-btn file-btn" + (filePath === currentFile ? " active" : "");
+
+        const left = document.createElement("span");
+        left.className = "nav-left";
+        const icon = document.createElement("span");
+        icon.className = "nav-icon";
+        icon.textContent = filePath.endsWith(".py") ? "🐍" : "📄";
+        const name = document.createElement("span");
+        name.className = "nav-name";
+        name.textContent = baseName;
+        left.appendChild(icon);
+        left.appendChild(name);
+
+        const meta = document.createElement("span");
+        meta.className = "nav-meta";
+        meta.textContent = lineCount === 0 ? "empty" : `${lineCount}L`;
+
+        btn.appendChild(left);
+        btn.appendChild(meta);
+        btn.addEventListener("click", () => {
+          openFile(filePath, true);
+        });
+        fileList.appendChild(btn);
+      }
+    }
+
+    function openFile(filePath, scrollOnMobile = false) {
+      currentFile = filePath;
+      renderDirectory();
+
+      const raw = FILES[filePath] ?? "";
+      document.getElementById("active-file-path").textContent = filePath;
+      const scroll = document.getElementById("code-scroll");
+      scroll.innerHTML = "";
+
+      if (raw.length === 0) {
+        document.getElementById("active-file-lines").textContent = "0 lines";
+        const empty = document.createElement("div");
+        empty.className = "empty-msg";
+        empty.textContent = "(empty file — 0 bytes)";
+        scroll.appendChild(empty);
+      } else {
+        const tokenized = filePath.endsWith(".py") ? tokenizePython(raw) : tokenizePlain(raw);
+        document.getElementById("active-file-lines").textContent = `${tokenized.length} lines`;
+
+        const table = document.createElement("table");
+        table.className = "code-table";
+        const tbody = document.createElement("tbody");
+
+        tokenized.forEach((lineTokens, idx) => {
+          const tr = document.createElement("tr");
+          tr.className = "code-line";
+
+          const tdNum = document.createElement("td");
+          tdNum.className = "ln";
+          tdNum.textContent = String(idx + 1);
+
+          const tdCode = document.createElement("td");
+          tdCode.className = "lc";
+          if (lineTokens.length === 0) {
+            tdCode.appendChild(document.createTextNode(""));
+          } else {
+            for (const [cls, text] of lineTokens) {
+              if (cls) {
+                const sp = document.createElement("span");
+                sp.className = cls;
+                sp.textContent = text;
+                tdCode.appendChild(sp);
+              } else {
+                tdCode.appendChild(document.createTextNode(text));
+              }
+            }
+          }
+
+          tr.appendChild(tdNum);
+          tr.appendChild(tdCode);
+          tbody.appendChild(tr);
+        });
+
+        table.appendChild(tbody);
+        scroll.appendChild(table);
+      }
+
+      if (scrollOnMobile && window.innerWidth < 960) {
+        document.getElementById("code-panel").scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    }
+
+    document.getElementById("jump-files-btn").addEventListener("click", () => {
+      document.getElementById("nav-panel").scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+
+    document.getElementById("wrap-btn").addEventListener("click", function () {
+      const scroll = document.getElementById("code-scroll");
+      scroll.classList.toggle("wrap");
+      this.classList.toggle("active");
+    });
+
+    document.getElementById("copy-btn").addEventListener("click", async function () {
+      const raw = FILES[currentFile] ?? "";
+      try {
+        await navigator.clipboard.writeText(raw);
+        this.textContent = "Copied!";
+        setTimeout(() => { this.textContent = "Copy"; }, 1200);
+      } catch {
+        this.textContent = "Copy failed";
+        setTimeout(() => { this.textContent = "Copy"; }, 1200);
+      }
+    });
+
+    // Open initial file from root view
+    currentDir = "spendsmart";
+    openFile("spendsmart/manager.py", false);
+  </script>
+</body>
+</html>

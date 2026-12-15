@@ -1,31 +1,51 @@
-def _to_list(items):
-    """Copy any iterable into a new Python list."""
-    arr = []
+from spendsmart.ds.dynamic_list import DynamicList
+
+
+def _to_dynamic_list(items):
+    """Copy any iterable into a new DynamicList."""
+    arr = DynamicList()
     for item in items:
         arr.append(item)
     return arr
 
 
+def _slice(arr, start, end):
+    """Return a new DynamicList containing items in [start, end)."""
+    out = DynamicList()
+    for i in range(start, end):
+        out.append(arr.get(i))
+    return out
+
+
+def _concat(*lists):
+    """Combine multiple DynamicList instances into one DynamicList."""
+    result = DynamicList()
+    for dl in lists:
+        for item in dl:
+            result.append(item)
+    return result
+
+
 def _merge(left, right, key):
-    """Merge two sorted lists stably, taking from left when keys are equal."""
-    result = []
+    """Merge two sorted DynamicLists stably, taking from left when keys are equal."""
+    result = DynamicList()
     i = 0
     j = 0
 
     while i < len(left) and j < len(right):
-        if key(left[i]) <= key(right[j]):
-            result.append(left[i])
+        if key(left.get(i)) <= key(right.get(j)):
+            result.append(left.get(i))
             i += 1
         else:
-            result.append(right[j])
+            result.append(right.get(j))
             j += 1
 
     while i < len(left):
-        result.append(left[i])
+        result.append(left.get(i))
         i += 1
 
     while j < len(right):
-        result.append(right[j])
+        result.append(right.get(j))
         j += 1
 
     return result
@@ -33,31 +53,31 @@ def _merge(left, right, key):
 
 def merge_sort(items, key=lambda x: x):
     """Return a new Python list sorted ascending by key(item). Stable, O(n log n)."""
-    arr = _to_list(items)
+    arr = _to_dynamic_list(items)
 
     def _sort(sub):
         if len(sub) <= 1:
             return sub
         mid = len(sub) // 2
-        left = _sort(sub[:mid])
-        right = _sort(sub[mid:])
+        left = _sort(_slice(sub, 0, mid))
+        right = _sort(_slice(sub, mid, len(sub)))
         return _merge(left, right, key)
 
-    return _sort(arr)
+    return _sort(arr).to_list()
 
 
 def quick_sort(items, key=lambda x: x):
     """Return a new Python list sorted ascending by key(item). O(n log n) average."""
-    arr = _to_list(items)
+    arr = _to_dynamic_list(items)
 
     def _sort(sub):
         if len(sub) <= 1:
             return sub
 
-        pivot_key = key(sub[len(sub) // 2])
-        less = []
-        equal = []
-        greater = []
+        pivot_key = key(sub.get(len(sub) // 2))
+        less = DynamicList()
+        equal = DynamicList()
+        greater = DynamicList()
 
         for item in sub:
             item_key = key(item)
@@ -68,6 +88,6 @@ def quick_sort(items, key=lambda x: x):
             else:
                 equal.append(item)
 
-        return _sort(less) + equal + _sort(greater)
+        return _concat(_sort(less), equal, _sort(greater))
 
-    return _sort(arr)
+    return _sort(arr).to_list()

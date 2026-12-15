@@ -56,13 +56,6 @@ class DynamicList:
             
     def to_list(self):
         "returns a list"
-            result = []
-            for i in range(self._size):
-                result.append(self._data[i])
-            return result
-
-    def to_list(self):
-        "returns a list"
         result = []
         for i in range(self._size):
             result.append(self._data[i])

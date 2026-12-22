@@ -39,3 +39,6 @@ Docs/
 .gitignore
 Docs
 >>>>>>> Stashed changes
+
+# benchmarking files
+*.csv

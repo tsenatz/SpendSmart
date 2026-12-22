@@ -1,7 +1,11 @@
 from datetime import date
 import math
+import os
 
 from spendsmart.manager import ExpenseManager
+from spendsmart.storage import Storage
+
+DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "spendsmart.db")
 
 
 def show(title, expenses):
@@ -218,8 +222,9 @@ def print_menu():
 
 
 def main():
-    manager = ExpenseManager()
+    manager = ExpenseManager(Storage(DB_PATH))
     print("Welcome to SpendSmart!")
+    print(f"  {len(manager)} saved expenses loaded.")
 
     actions = {
         "1": handle_add,

@@ -31,11 +31,6 @@ dist/
 .vscode/
 .idea/
 .DS_Store
-<<<<<<< Updated upstream
 
 # Local docs
 Docs/
-=======
-.gitignore
-Docs
->>>>>>> Stashed changes

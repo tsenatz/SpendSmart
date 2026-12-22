@@ -1,4 +1,5 @@
 import calendar
+from dataclasses import replace
 from datetime import date as date_type, datetime as datetime_type
 import math
 
@@ -16,14 +17,36 @@ class ExpenseManager:
         HashTable    - category -> DynamicList of expenses
         BST          - date -> expenses
     All three hold the SAME Expense objects. Every add/edit/delete updates all three.
+
+    If a Storage is given, saved expenses are loaded at startup and every
+    add/edit/delete is written to it BEFORE memory changes, so a failed write
+    leaves both unchanged.
     """
 
-    def __init__(self):
+    def __init__(self, storage=None):
         self.expenses = DynamicList()
         self.by_category = HashTable()
         self.by_date = BST()
         self._by_id = HashTable()
         self._next_id = 1
+        self._storage = storage
+        if storage is not None:
+            self._load()
+
+    def _load(self):
+        """Rebuild all structures from storage.
+
+        add_expense is not reused here: inserting dates in order (or in entry
+        order, which is nearly the same) turns the BST into a chain, O(n^2).
+        """
+        for expense in self._storage.load_all():
+            self.expenses.append(expense)
+            self._by_id.put(str(expense.id), expense)
+            self._add_to_category(expense)
+
+        ordered = (self._by_id.get(str(i)) for i in self._storage.ids_by_date())
+        self.by_date.build_from_sorted((e.date, e) for e in ordered)
+        self._next_id = self._storage.next_id()
 
     # ---------- validation and helpers ----------
 
@@ -103,6 +126,8 @@ class ExpenseManager:
             date=date,
             description=description,
         )
+        if self._storage is not None:
+            self._storage.save(expense)
         self._next_id += 1
 
         self.expenses.append(expense)
@@ -128,6 +153,9 @@ class ExpenseManager:
         """Remove an expense by id from all structures. Returns True if found."""
         if self.get_expense(expense_id) is None:
             return False
+
+        if self._storage is not None:
+            self._storage.delete(expense_id)
 
         index = self._find_expense_index(expense_id)
         expense = self.expenses.remove_at(index)
@@ -160,6 +188,14 @@ class ExpenseManager:
             self._validate_date(changes["date"])
         if "description" in changes:
             self._validate_description(changes["description"])
+
+        if self._storage is not None:
+            values = dict(changes)
+            if new_category is not None:
+                values["category"] = new_category
+            if "amount" in values:
+                values["amount"] = float(values["amount"])
+            self._storage.update(replace(expense, **values))
 
         # Category and date decide WHERE the expense is stored, so it must be
         # removed from the old place before the field changes, then re-inserted.

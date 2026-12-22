@@ -104,10 +104,10 @@ class TestDelete(unittest.TestCase):
 
     def test_delete_node_with_one_child(self):
         tree = make_tree()
-        tree.insert(day(1), Expense(1))  # now 3 has one child (1)
-        tree.delete(day(3), Expense(3))
-        self.assertEqual(tree.root.left.left.key, day(1))
-        self.assertEqual(ids(tree.in_order()), [1, 5, 7, 10, 15])
+        tree.insert(day(20), Expense(20))  # now 15 has one child (20)
+        tree.delete(day(15), Expense(15))
+        self.assertEqual(tree.root.right.key, day(20))
+        self.assertEqual(ids(tree.in_order()), [3, 5, 7, 10, 20])
 
     def test_delete_node_with_two_children(self):
         tree = make_tree()
@@ -119,7 +119,8 @@ class TestDelete(unittest.TestCase):
     def test_delete_root(self):
         tree = make_tree()
         tree.delete(day(10), Expense(10))
-        self.assertEqual(tree.root.key, day(15))  # successor becomes the root
+        # 15 replaces 10, which leaves the left side too tall, so 5 rotates up
+        self.assertEqual(tree.root.key, day(5))
         self.assertEqual(ids(tree.in_order()), [3, 5, 7, 15])
 
     def test_delete_only_node(self):
@@ -138,6 +139,29 @@ class TestDelete(unittest.TestCase):
         tree = make_tree()
         self.assertFalse(tree.delete(day(10), Expense(999)))
         self.assertEqual(len(tree), 5)
+
+# test balancing
+class TestBalance(unittest.TestCase):
+    def check(self, node):
+        """Return the real height, checking every node is balanced."""
+        if node is None:
+            return 0
+        left, right = self.check(node.left), self.check(node.right)
+        self.assertLessEqual(abs(left - right), 1)
+        self.assertEqual(node.height, 1 + max(left, right))
+        return node.height
+
+    def test_sorted_inserts_and_deletes_stay_balanced(self):
+        tree = BST()
+        for n in range(1, 32):
+            tree.insert(day(n), Expense(n))
+            self.check(tree.root)
+        self.assertEqual(tree.root.height, 5)  # 31 nodes, not a chain of 31
+
+        for n in range(1, 21):
+            self.assertTrue(tree.delete(day(n), Expense(n)))
+            self.check(tree.root)
+        self.assertEqual(ids(tree.in_order()), list(range(21, 32)))
 
 # test ranged query
 class TestRangeQuery(unittest.TestCase):
@@ -237,6 +261,7 @@ def test_build_from_sorted_range_query_boundaries():
 
 def test_build_from_sorted_then_insert_and_delete():
     tree, items = _built(1, 3, 5, 7, 9)
+    assert tree.root.height == 3
     extra = _dated(6, 4)
     assert tree.insert(extra.date, extra)
     assert tree.delete(items[2].date, items[2])

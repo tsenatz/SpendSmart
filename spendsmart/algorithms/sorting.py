@@ -25,18 +25,6 @@ def _concat(*lists):
             result.append(item)
     return result
 
-from spendsmart.ds.dynamic_list import DynamicList as _DynamicArray
-
-def _is_blank(text):
-    """Return True if text is None, empty, or consists solely of whitespace."""
-    if not text:
-        return True
-    for ch in text:
-        if ch not in (" ", "\t", "\n", "\r", "\v", "\f"):
-            return False
-    return True
-
-
 def _to_lower_char(ch):
     """Convert an uppercase ASCII letter to lowercase without str.lower()."""
     if "A" <= ch <= "Z":
@@ -71,19 +59,6 @@ def _contains_substring(text, pattern_chars):
     return False
 
 
-def search_by_keyword(expenses, keyword):
-    """Linear search: return list of expenses whose description contains keyword
-    (case-insensitive). An empty or blank keyword returns []. O(n)."""
-    if _is_blank(keyword):
-        return []
-
-    target_chars = _to_lower_chars(keyword)
-    matches = _DynamicArray()
-    for expense in expenses:
-        description = expense.description or ""
-        if _contains_substring(description, target_chars):
-            matches.append(expense)
-    return matches.to_list()
 def _merge(left, right, key):
     """Merge two sorted DynamicLists stably, taking from left when keys are equal."""
     result = DynamicList()

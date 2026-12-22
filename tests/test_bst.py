@@ -1,3 +1,4 @@
+import pytest
 import unittest
 from datetime import date
 
@@ -215,3 +216,65 @@ class TestRangeQuery(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+# ---------- build_from_sorted ----------
+
+def _dated(expense_id, d):
+    expense = Expense(expense_id)
+    expense.date = date(2026, 1, d)
+    return expense
+
+
+def _built(*days):
+    """Tree built from one expense per day number (January 2026), ids 1..n."""
+    items = [_dated(i + 1, d) for i, d in enumerate(days)]
+    tree = BST()
+    tree.build_from_sorted((e.date, e) for e in items)
+    return tree, items
+
+
+def test_build_from_sorted_empty():
+    tree, _ = _built()
+    assert tree.root is None
+    assert len(tree) == 0
+
+
+def test_build_from_sorted_single():
+    tree, items = _built(5)
+    assert tree.in_order() == items
+    assert tree.root.left is None and tree.root.right is None
+
+
+def test_build_from_sorted_duplicate_dates_share_a_node():
+    tree, items = _built(1, 1, 1)
+    assert len(tree) == 3
+    assert tree.root.values == items
+    assert tree.root.left is None and tree.root.right is None
+
+
+def test_build_from_sorted_range_query_boundaries():
+    tree, items = _built(1, 2, 2, 3, 5)
+    assert tree.range_query(date(2026, 1, 2), date(2026, 1, 3)) == items[1:4]
+    assert tree.range_query(date(2026, 1, 4), date(2026, 1, 4)) == []
+
+
+def test_build_from_sorted_then_insert_and_delete():
+    tree, items = _built(1, 3, 5, 7, 9)
+    assert tree.root.height == 3
+    extra = _dated(6, 4)
+    assert tree.insert(extra.date, extra)
+    assert tree.delete(items[2].date, items[2])
+    assert tree.in_order() == [items[0], items[1], extra, items[3], items[4]]
+    assert len(tree) == 5
+
+
+def test_build_from_sorted_rejects_unsorted_or_non_empty():
+    a = _dated(1, 2)
+    b = _dated(2, 1)
+    with pytest.raises(ValueError):
+        BST().build_from_sorted([(a.date, a), (b.date, b)])
+    tree = BST()
+    tree.insert(a.date, a)
+    with pytest.raises(ValueError):
+        tree.build_from_sorted([(b.date, b)])

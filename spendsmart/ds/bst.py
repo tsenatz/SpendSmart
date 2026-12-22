@@ -1,3 +1,6 @@
+from spendsmart.ds.dynamic_list import DynamicList
+
+
 class BSTNode:
     def __init__(self, key, value):
         self.key = key          # a datetime.date
@@ -95,6 +98,42 @@ class BST:
             return node
 
         return _rebalance(node)     # runs on the way back up
+
+    def build_from_sorted(self, pairs):
+        """Fill an EMPTY tree from (date, expense) pairs already sorted by date.
+        Builds a balanced tree directly (the middle date becomes the root), so
+        there is no chain and no repeated walking down the tree. Time: O(n).
+        Ids must be unique; this is not re-checked here."""
+        if self.root is not None:
+            raise ValueError("build_from_sorted needs an empty tree")
+
+        # One node per distinct date; equal dates are next to each other.
+        nodes = DynamicList()
+        count = 0
+        last = None
+        for key, value in pairs:
+            if last is not None and key < last.key:
+                raise ValueError("pairs must be sorted by date")
+            if last is not None and key == last.key:
+                last.values.append(value)
+            else:
+                last = BSTNode(key, value)
+                nodes.append(last)
+            count += 1
+
+        # Recursion is safe here: the depth is only about log2(n).
+        def link(low, high):
+            if low > high:
+                return None
+            mid = (low + high) // 2
+            node = nodes.get(mid)
+            node.left = link(low, mid - 1)
+            node.right = link(mid + 1, high)
+            _update_height(node)
+            return node
+
+        self.root = link(0, len(nodes) - 1)
+        self.size = count
 
     def delete(self, key, value):
         """Remove one specific expense under that date.

@@ -3,6 +3,7 @@ from datetime import date
 import pytest
 
 from spendsmart.manager import ExpenseManager
+from spendsmart.storage import Storage
 
 
 def assert_in_sync(manager):
@@ -219,3 +220,34 @@ def test_highest_lowest_sorted_by_and_search():
     assert [e.id for e in m.search("TICKET")] == [5]
     assert m.search("   ") == []
     assert_in_sync(m)
+
+
+# ---------- with storage ----------
+
+def test_rejected_or_missing_changes_are_not_saved(tmp_path):
+    path = str(tmp_path / "m.db")
+    m = ExpenseManager(Storage(path))
+    m.add_expense(10, "Food", date(2026, 1, 1), "keep")
+
+    with pytest.raises(ValueError):
+        m.add_expense(-1, "Food", date(2026, 1, 1))
+    with pytest.raises(ValueError):
+        m.edit_expense(1, amount=20, category="  ")
+    assert m.edit_expense(99, amount=20) is None
+    assert m.delete_expense(99) is False
+
+    assert ExpenseManager(Storage(path)).all_expenses() == m.all_expenses()
+
+
+def test_loaded_manager_can_edit_and_delete_shared_dates(tmp_path):
+    path = str(tmp_path / "m.db")
+    first = ExpenseManager(Storage(path))
+    for amount in (1, 2, 3):
+        first.add_expense(amount, "Food", date(2026, 1, 1))
+
+    m = ExpenseManager(Storage(path))
+    m.delete_expense(2)
+    m.edit_expense(3, date=date(2026, 2, 1))
+    assert_in_sync(m)
+    assert m.monthly_total(2026, 1) == 1.0
+    assert m.monthly_total(2026, 2) == 3.0

@@ -1,7 +1,13 @@
-from datetime import date
 import math
+import os
+import random
+import time
+from datetime import date, timedelta
 
 from spendsmart.manager import ExpenseManager
+from spendsmart.storage import Storage
+
+DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "spendsmart.db")
 
 
 def show(title, expenses):

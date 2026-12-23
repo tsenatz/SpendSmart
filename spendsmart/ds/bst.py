@@ -1,13 +1,71 @@
+from spendsmart.ds.dynamic_list import DynamicList
+
+
 class BSTNode:
     def __init__(self, key, value):
         self.key = key          # a datetime.date
         self.values = [value]   # several expenses can share the same date
         self.left = None
         self.right = None
+        self.height = 1         # nodes on the longest path down from here
+
+
+def _height(node):
+    return node.height if node else 0
+
+
+def _update_height(node):
+    node.height = 1 + max(_height(node.left), _height(node.right))
+
+
+def _rotate_right(node):
+    """Lift the left child above node. Date order stays the same."""
+    child = node.left
+    node.left = child.right
+    child.right = node
+    _update_height(node)        # node is now lower, so update it first
+    _update_height(child)
+    return child
+
+
+def _rotate_left(node):
+    """Lift the right child above node (mirror of _rotate_right)."""
+    child = node.right
+    node.right = child.left
+    child.left = node
+    _update_height(node)
+    _update_height(child)
+    return child
+
+
+def _rebalance(node):
+    """Fix node if one side is 2 levels taller. Returns the subtree's new root."""
+    _update_height(node)
+    balance = _height(node.left) - _height(node.right)
+
+    if balance > 1:             # left side too tall
+        if _height(node.left.left) < _height(node.left.right):
+            node.left = _rotate_left(node.left)      # left-right case
+        return _rotate_right(node)
+
+    if balance < -1:            # right side too tall
+        if _height(node.right.right) < _height(node.right.left):
+            node.right = _rotate_right(node.right)   # right-left case
+        return _rotate_left(node)
+
+    return node
+
+
+def _remove_min(node):
+    """Remove the smallest node. Returns (new subtree root, removed node)."""
+    if node.left is None:
+        return node.right, node
+    node.left, smallest = _remove_min(node.left)
+    return _rebalance(node), smallest
 
 
 class BST:
-    """Binary Search Tree keyed by date. Handles duplicate dates via node.values."""
+    """Self-balancing (AVL) search tree keyed by date. Duplicate dates share node.values."""
 
     def __init__(self):
         self.root = None
@@ -16,108 +74,111 @@ class BST:
     def insert(self, key, value):
         """Insert expense under its date. Duplicate date -> append to node.values.
         Returns True if inserted, False if an expense with the same id is already
-        stored under that date (nothing changes in that case)."""
+        stored under that date (nothing changes in that case). O(log n) to find
+        the date, plus the duplicate-id check within that date."""
+        old_size = self.size
+        self.root = self._insert(self.root, key, value)
+        return self.size > old_size
 
-        # Empty tree, so the new node becomes the root.
-        if self.root is None:
-            self.root = BSTNode(key, value)
+    def _insert(self, node, key, value):
+        """Insert below node and return the (possibly new) subtree root."""
+        if node is None:
             self.size += 1
-            return True
+            return BSTNode(key, value)
 
-        # Walk down the tree until we find the right spot.
-        current = self.root
-        while True:
-            if key < current.key:
-                if current.left is None:
-                    current.left = BSTNode(key, value)
-                    break
-                current = current.left
-            elif key > current.key:
-                if current.right is None:
-                    current.right = BSTNode(key, value)
-                    break
-                current = current.right
+        if key < node.key:
+            node.left = self._insert(node.left, key, value)
+        elif key > node.key:
+            node.right = self._insert(node.right, key, value)
+        else:
+            # Same date: refuse the same expense (same id) twice.
+            if all(existing.id != value.id for existing in node.values):
+                node.values.append(value)
+                self.size += 1
+            return node
+
+        return _rebalance(node)     # runs on the way back up
+
+    def build_from_sorted(self, pairs):
+        """Fill an EMPTY tree from (date, expense) pairs already sorted by date.
+        Builds a balanced tree directly (the middle date becomes the root), so
+        there is no chain and no repeated walking down the tree. Time: O(n).
+        Ids must be unique; this is not re-checked here."""
+        if self.root is not None:
+            raise ValueError("build_from_sorted needs an empty tree")
+
+        # One node per distinct date; equal dates are next to each other.
+        nodes = DynamicList()
+        count = 0
+        last = None
+        for key, value in pairs:
+            if last is not None and key < last.key:
+                raise ValueError("pairs must be sorted by date")
+            if last is not None and key == last.key:
+                last.values.append(value)
             else:
-                # Same date: refuse the same expense (same id) twice.
-                for existing in current.values:
-                    if existing.id == value.id:
-                        return False
-                current.values.append(value)
-                break
+                last = BSTNode(key, value)
+                nodes.append(last)
+            count += 1
 
-        self.size += 1
-        return True
+        # Recursion is safe here: the depth is only about log2(n).
+        def link(low, high):
+            if low > high:
+                return None
+            mid = (low + high) // 2
+            node = nodes.get(mid)
+            node.left = link(low, mid - 1)
+            node.right = link(mid + 1, high)
+            _update_height(node)
+            return node
+
+        self.root = link(0, len(nodes) - 1)
+        self.size = count
 
     def delete(self, key, value):
         """Remove one specific expense under that date.
-        If the node becomes empty, remove the node (0, 1 or 2 children cases).
+        If the node becomes empty, remove the node and rebalance.
         Returns True if something was removed, False otherwise."""
+        old_size = self.size
+        self.root = self._delete(self.root, key, value)
+        return self.size < old_size
 
-        # Step 1: find the node for this date, remembering its parent.
-        parent = None
-        current = self.root
-        while current is not None and current.key != key:
-            parent = current
-            if key < current.key:
-                current = current.left
-            else:
-                current = current.right
-        if current is None:
-            return False
+    def _delete(self, node, key, value):
+        """Delete below node and return the (possibly new) subtree root."""
+        if node is None:
+            return None
 
-        # Step 2: find the expense with the same id inside this node.
-        index = -1
-        for i in range(len(current.values)):
-            if current.values[i].id == value.id:
-                index = i
-                break
-        if index == -1:
-            return False
-
-        current.values.pop(index)
-        self.size -= 1
-
-        # Step 3: other expenses share this date, so keep the node.
-        if len(current.values) > 0:
-            return True
-
-        # Step 4: the node is empty, so remove the node itself.
-        if current.left is not None and current.right is not None:
-            # Two children: find the in-order successor (smallest date in the
-            # right subtree), copy it into this node, then remove its old spot.
-            successor_parent = current
-            successor = current.right
-            while successor.left is not None:
-                successor_parent = successor
-                successor = successor.left
-
-            current.key = successor.key
-            current.values = successor.values
-
-            if successor_parent.left is successor:
-                successor_parent.left = successor.right
-            else:
-                successor_parent.right = successor.right
+        if key < node.key:
+            node.left = self._delete(node.left, key, value)
+        elif key > node.key:
+            node.right = self._delete(node.right, key, value)
         else:
-            # Zero or one child: the parent links straight to that child.
-            if current.left is not None:
-                child = current.left
-            else:
-                child = current.right
+            for i, existing in enumerate(node.values):
+                if existing.id == value.id:
+                    node.values.pop(i)
+                    self.size -= 1
+                    break
 
-            if parent is None:
-                self.root = child
-            elif parent.left is current:
-                parent.left = child
-            else:
-                parent.right = child
+            # Other expenses share this date, so keep the node.
+            if node.values:
+                return node
 
-        return True
+            # Zero or one child: that child takes the node's place.
+            if node.left is None:
+                return node.right
+            if node.right is None:
+                return node.left
+
+            # Two children: the next date (smallest on the right) moves here.
+            node.right, successor = _remove_min(node.right)
+            node.key = successor.key
+            node.values = successor.values
+
+        return _rebalance(node)
 
     def in_order(self):
         """Return all expenses in chronological order (list).
-        Uses a loop with a stack instead of recursion, so a very long chain
-        of dates cannot cause a RecursionError."""
+        Uses a loop with a stack. O(n)."""
         result = []
         stack = []
         current = self.root
@@ -139,8 +200,7 @@ class BST:
     def range_query(self, start, end):
         """Return all expenses with start <= date <= end (both included), in
         chronological order. Skips subtrees that cannot contain matches.
-        Time: O(log n + k) on a reasonably balanced tree, O(n) worst case
-        if dates were inserted in sorted order (the tree becomes a chain)."""
+        Time: O(log n + k), because the tree stays balanced."""
         result = []
         if start > end:
             return result

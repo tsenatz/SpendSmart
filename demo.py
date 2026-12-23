@@ -1,3 +1,4 @@
+import math
 import os
 import random
 import time
@@ -7,127 +8,289 @@ from spendsmart.manager import ExpenseManager
 from spendsmart.storage import Storage
 
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "spendsmart.db")
-
-# (amount in ETB, category, date, description)
-SAMPLE = [
-    (120.00, "Food", date(2026, 11, 2), "lunch at campus cafe"),
-    (150.00, "Transport", date(2026, 11, 3), "taxi to class"),
-    (85.50, "Food", date(2026, 11, 3), "coffee and bread"),
-    (4500.00, "Rent", date(2026, 11, 5), "november rent"),
-    (60.00, "Transport", date(2026, 11, 7), "bus tickets"),
-    (240.00, "Entertainment", date(2026, 11, 9), "cinema with friends"),
-    (310.00, "Food", date(2026, 11, 12), "lunch and groceries"),
-    (95.00, "Health", date(2026, 11, 14), "pharmacy"),
-    (1800.00, "Shopping", date(2026, 11, 16), "new shoes"),
-    (70.00, "Transport", date(2026, 11, 18), "taxi home"),
-    (130.00, "Food", date(2026, 11, 21), "dinner with family"),
-    (55.00, "Entertainment", date(2026, 11, 25), "music subscription"),
-    (180.00, "Food", date(2026, 11, 28), "weekly groceries"),
-    (4500.00, "Rent", date(2026, 12, 5), "december rent"),
-    (110.00, "Food", date(2026, 12, 6), "lunch"),
-    (65.00, "Transport", date(2026, 12, 6), "bus tickets"),
-    (420.00, "Health", date(2026, 12, 10), "dentist visit"),
-    (260.00, "Entertainment", date(2026, 12, 13), "concert ticket"),
-    (140.00, "Food", date(2026, 12, 15), "coffee with team"),
-    (900.00, "Shopping", date(2026, 12, 19), "winter jacket"),
-]
-CATEGORIES = ["Food", "Transport", "Rent", "Entertainment", "Health", "Shopping"]
+MAIN_CATEGORIES = (
+    "Food",
+    "Transport",
+    "Rent",
+    "Entertainment",
+    "Health",
+    "Shopping",
+    "Utilities",
+    "Other",
+)
 
 
-def show(title, expenses, limit=None):
+def available_categories(manager):
+    choices = list(MAIN_CATEGORIES)
+    for cat in manager.by_category.keys():
+        if cat not in choices:
+            choices.append(cat)
+    return choices
+
+
+def show(title, expenses):
     print(f"\n{title}")
-    for e in list(expenses)[:limit]:
-        print(f"  #{e.id:<3} {e.date}  {e.category:<13} {e.amount:>9.2f}  {e.description}")
+    items = list(expenses)
+    if not items:
+        print("  (no expenses)")
+        return
+    print(f"  {'ID':<4} {'Date':<12} {'Category':<15} {'Amount':>10}  Description")
+    print(f"  {'-' * 4} {'-' * 12} {'-' * 15} {'-' * 10}  {'-' * 20}")
+    for e in items:
+        print(f"  #{e.id:<3} {e.date}   {e.category:<15} {e.amount:>10.2f}  {e.description}")
 
 
-def try_add(manager, label, *args):
-    try:
-        manager.add_expense(*args)
-        print(f"  {label}: accepted")
-    except (ValueError, TypeError) as err:
-        print(f"  {label}: rejected -> {err}")
+def prompt_int(prompt):
+    while True:
+        raw = input(prompt).strip()
+        try:
+            return int(raw)
+        except ValueError:
+            print("  Please enter a valid integer.")
 
 
-def timed(label, fn):
-    start = time.perf_counter()
-    fn()
-    print(f"  {label:<28} {(time.perf_counter() - start) * 1000:8.2f} ms")
+def prompt_amount(prompt, allow_blank=False):
+    while True:
+        raw = input(prompt).strip()
+        if allow_blank and raw == "":
+            return None
+        try:
+            value = float(raw)
+        except ValueError:
+            print("  Please enter a valid number.")
+            continue
+        if not math.isfinite(value) or value < 0:
+            print("  Amount must be a finite, non-negative number.")
+            continue
+        return value
+
+
+def prompt_date(prompt, default=None, allow_blank=False):
+    while True:
+        raw = input(prompt).strip()
+        if raw == "":
+            if allow_blank:
+                return None
+            if default is not None:
+                return default
+        try:
+            return date.fromisoformat(raw)
+        except ValueError:
+            print("  Please enter a valid date in YYYY-MM-DD format.")
+
+
+def prompt_category(manager, prompt, allow_blank=False):
+    choices = available_categories(manager)
+    print("  Categories:")
+    for idx, name in enumerate(choices, start=1):
+        print(f"    {idx}. {name}")
+    while True:
+        raw = input(prompt).strip()
+        if raw == "":
+            if allow_blank:
+                return None
+            print("  Category cannot be empty.")
+            continue
+        if raw.isdigit():
+            index = int(raw)
+            if 1 <= index <= len(choices):
+                return choices[index - 1]
+            print(f"  Please choose 1-{len(choices)} or enter a custom category name.")
+            continue
+        return raw
+
+
+def handle_add(manager):
+    print("\n-- Add Expense --")
+    amount = prompt_amount("  Amount: ")
+    category = prompt_category(manager, "  Category (number or name): ")
+    today = date.today()
+    expense_date = prompt_date(f"  Date (YYYY-MM-DD) [{today}]: ", default=today)
+    description = input("  Description (optional): ").strip()
+
+    expense = manager.add_expense(amount, category, expense_date, description)
+    print(f"  Added expense #{expense.id}: {expense.category} - {expense.amount:.2f} on {expense.date}")
+
+
+def handle_edit(manager):
+    print("\n-- Edit Expense --")
+    if len(manager) == 0:
+        print("  No expenses to edit.")
+        return
+
+    expense_id = prompt_int("  Expense ID: ")
+    expense = manager.get_expense(expense_id)
+    if expense is None:
+        print(f"  Expense #{expense_id} not found.")
+        return
+
+    print(f"  Editing #{expense.id} ({expense.date}, {expense.category}, {expense.amount:.2f}, '{expense.description}')")
+    print("  Press Enter to keep the current value.")
+
+    changes = {}
+    new_amount = prompt_amount(f"  Amount [{expense.amount:.2f}]: ", allow_blank=True)
+    if new_amount is not None:
+        changes["amount"] = new_amount
+
+    new_category = prompt_category(manager, f"  Category (number or name) [{expense.category}]: ", allow_blank=True)
+    if new_category is not None:
+        changes["category"] = new_category
+
+    new_date = prompt_date(f"  Date [{expense.date}]: ", allow_blank=True)
+    if new_date is not None:
+        changes["date"] = new_date
+
+    new_desc = input(f"  Description [{expense.description}]: ")
+    if new_desc != "":
+        changes["description"] = new_desc.strip()
+
+    if not changes:
+        print("  No changes made.")
+        return
+
+    updated = manager.edit_expense(expense_id, **changes)
+    print(f"  Updated #{updated.id}: {updated.date} | {updated.category} | {updated.amount:.2f} | {updated.description}")
+
+
+def handle_delete(manager):
+    print("\n-- Delete Expense --")
+    if len(manager) == 0:
+        print("  No expenses to delete.")
+        return
+
+    expense_id = prompt_int("  Expense ID: ")
+    if manager.delete_expense(expense_id):
+        print(f"  Deleted expense #{expense_id}.")
+    else:
+        print(f"  Expense #{expense_id} not found.")
+
+
+def handle_sort(manager):
+    print("\n-- Sort Expenses --")
+    if len(manager) == 0:
+        print("  No expenses to sort.")
+        return
+
+    while True:
+        field = input("  Sort by (amount / date / category): ").strip().lower()
+        if field in ("amount", "date", "category"):
+            show(f"Expenses sorted by {field}", manager.sorted_by(field))
+            return
+        print("  Please choose 'amount', 'date', or 'category'.")
+
+
+def handle_search(manager):
+    print("\n-- Search Expenses --")
+    keyword = input("  Keyword: ").strip()
+    if not keyword:
+        print("  Keyword cannot be empty.")
+        return
+    show(f"Search results for '{keyword}'", manager.search(keyword))
+
+
+def handle_category_total(manager):
+    print("\n-- Category Total --")
+    category = prompt_category(manager, "  Category (number or name): ")
+    total = manager.category_total(category)
+    print(f"  Total for '{category.strip().title()}': {total:.2f}")
+
+
+def handle_monthly_total(manager):
+    print("\n-- Monthly Total --")
+    while True:
+        year = prompt_int("  Year (e.g. 2026): ")
+        month = prompt_int("  Month (1-12): ")
+        try:
+            total = manager.monthly_total(year, month)
+            print(f"  Total for {year:04d}-{month:02d}: {total:.2f}")
+            return
+        except ValueError as exc:
+            print(f"  {exc}")
+
+
+def handle_summary(manager):
+    print("\n-- Summary --")
+    highest = manager.highest_expense()
+    lowest = manager.lowest_expense()
+    if highest is None:
+        print("  No expenses recorded yet.")
+    else:
+        print(f"  Highest: #{highest.id} {highest.description or highest.category} ({highest.amount:.2f} on {highest.date})")
+        print(f"  Lowest:  #{lowest.id} {lowest.description or lowest.category} ({lowest.amount:.2f} on {lowest.date})")
+    print(
+        f"  Entries - list: {len(manager.expenses)} | BST: {len(manager.by_date)} "
+        f"| categories: {len(manager.by_category)}"
+    )
+
+
+def load_sample_data(manager):
+    samples = [
+        (50, "Food", date(2026, 11, 1), "lunch"),
+        (800, "Transport", date(2026, 11, 3), "taxi"),
+        (200, "food", date(2026, 11, 3), "dinner with friends"),
+        (1000, "Rent", date(2026, 12, 1), "december rent"),
+        (35.5, "Entertainment", date(2026, 11, 20), "cinema"),
+    ]
+    for amount, category, exp_date, desc in samples:
+        manager.add_expense(amount, category, exp_date, desc)
+    print(f"  Loaded {len(samples)} sample expenses.")
+
+
+def print_menu():
+    print("\n=== SpendSmart Menu ===")
+    print("  1. Add expense")
+    print("  2. View all expenses")
+    print("  3. Edit expense")
+    print("  4. Delete expense")
+    print("  5. Sort expenses")
+    print("  6. Search by keyword")
+    print("  7. Category total")
+    print("  8. Monthly total")
+    print("  9. Summary (highest, lowest, counts)")
+    print(" 10. Load sample expenses")
+    print("  0. Exit")
 
 
 def main():
-    if os.path.exists(DB_PATH):
-        os.remove(DB_PATH)
+    manager = ExpenseManager()
+    print("Welcome to SpendSmart!")
 
-    storage = Storage(DB_PATH)
-    reloaded = None
-    try:
-        m = ExpenseManager(storage)
+    actions = {
+        "1": handle_add,
+        "2": lambda m: show("All expenses (entry order)", m.expenses),
+        "3": handle_edit,
+        "4": handle_delete,
+        "5": handle_sort,
+        "6": handle_search,
+        "7": handle_category_total,
+        "8": handle_monthly_total,
+        "9": handle_summary,
+        "10": load_sample_data,
+    }
 
-        print("1. FUNCTIONAL DEMONSTRATION (20 realistic expenses, 2 months)")
-        added = [m.add_expense(*row) for row in SAMPLE]
-        print(f"  Added {len(m.expenses)} expenses (persisted to SQLite)")
+    while True:
+        print_menu()
+        try:
+            choice = input("Choose an option: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print("\nGoodbye!")
+            break
 
-        print("\n2. Totals")
-        for name in CATEGORIES:
-            print(f"  {name:<14} {m.category_total(name):>9.2f}")
-        print(f"  November total {m.monthly_total(2026, 11):>9.2f}   (BST range query)")
-        print(f"  December total {m.monthly_total(2026, 12):>9.2f}")
+        if choice == "0":
+            print("Goodbye!")
+            break
 
-        print("\n3. Highest and lowest")
-        hi, lo = m.highest_expense(), m.lowest_expense()
-        print(f"  Highest: {hi.description} ({hi.amount})   Lowest: {lo.description} ({lo.amount})")
+        action = actions.get(choice)
+        if action is None:
+            print("  Invalid option. Please choose 0-10.")
+            continue
 
-        print("\n4. Sorted views and search")
-        show("Top of the list sorted by amount", m.sorted_by("amount"), 5)
-        show("Top of the list sorted by date", m.sorted_by("date"), 5)
-        show("Search 'lunch'", m.search("lunch"))
-        show("Search 'TAXI' (case-insensitive)", m.search("TAXI"))
-
-        print("\n5. Edit and delete keep everything in sync")
-        taxi, shoes = added[1], added[8]
-        nov, dec = m.monthly_total(2026, 11), m.monthly_total(2026, 12)
-        m.edit_expense(taxi.id, date=date(2026, 12, 20), amount=200)
-        print(f"  Moved the taxi expense to December: November {nov:.2f} -> {m.monthly_total(2026, 11):.2f}, "
-              f"December {dec:.2f} -> {m.monthly_total(2026, 12):.2f}")
-        m.delete_expense(shoes.id)
-        print(f"  Deleted the shoes: Shopping total is now {m.category_total('Shopping'):.2f}")
-        print(f"  Sizes - list: {len(m.expenses)} | BST: {len(m.by_date)} | categories: {len(m.by_category)}")
-
-        print("\n6. Invalid input is rejected")
-        try_add(m, "negative amount", -50, "Food", date(2026, 11, 2), "bad")
-        try_add(m, "date as text    ", 50, "Food", "2026-11-02", "bad")
-        try_add(m, "empty category  ", 50, "   ", date(2026, 11, 2), "bad")
-        print(f"  Expenses after the bad attempts: {len(m.expenses)} (unchanged)")
-
-        print("\n7. Persistence check (reloading from SQLite into balanced BST)")
-        storage.close()
-        reloaded = ExpenseManager(Storage(DB_PATH))
-        print(f"  Reloaded {len(reloaded)} expenses | Nov: {reloaded.monthly_total(2026, 11):.2f} | "
-              f"Dec: {reloaded.monthly_total(2026, 12):.2f}")
-    finally:
-        if reloaded is not None:
-            reloaded._storage.close()
-        else:
-            storage.close()
-        if os.path.exists(DB_PATH):
-            os.remove(DB_PATH)
-
-    print("\n8. SCALE: the same operations on 2,000 expenses")
-    rng = random.Random(1)
-    big = ExpenseManager()
-    start = date(2025, 1, 1)
-    t0 = time.perf_counter()
-    for _ in range(2000):
-        big.add_expense(round(rng.uniform(10, 2000), 2), rng.choice(CATEGORIES),
-                        start + timedelta(days=rng.randint(0, 700)),
-                        rng.choice(["lunch", "taxi", "coffee", "rent", "cinema", "bus"]))
-    print(f"  Added 2,000 expenses in {(time.perf_counter() - t0) * 1000:.0f} ms")
-    timed("monthly_total (BST)", lambda: big.monthly_total(2026, 3))
-    timed("category_total (hash table)", lambda: big.category_total("Food"))
-    timed("highest_expense", big.highest_expense)
-    timed("search 'lunch'", lambda: big.search("lunch"))
-    timed("sorted_by amount", lambda: big.sorted_by("amount"))
-    print(f"  Sizes - list: {len(big.expenses)} | BST: {len(big.by_date)} | categories: {len(big.by_category)}")
+        try:
+            action(manager)
+        except (EOFError, KeyboardInterrupt):
+            print("\n  Action cancelled.")
+        except (ValueError, TypeError) as exc:
+            print(f"  Error: {exc}")
 
 
 if __name__ == "__main__":

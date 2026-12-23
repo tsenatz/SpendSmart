@@ -19,7 +19,7 @@ def insert_all(expenses):
 
 
 def make_sorted(n):
-    """Expenses whose dates only increase, so the tree becomes one long chain."""
+    """Expenses whose dates only increase, the case that forces the most rotations."""
     return make_expenses(n, date_mode="sorted")
 
 
@@ -67,10 +67,9 @@ def run_all():
     print_table("Full list scan, 31 days (expect ~x2 = O(n))", query_scan)
     save_csv("bst_range_list_scan", query_scan)
 
-    # 4. Sorted dates: the slowest test, so it runs last and only once per size
-    print("\nRunning sorted-date inserts (this can take a few minutes)...", flush=True)
-    sorted_insert = measure(build=make_sorted, op=insert_all, sizes=SIZES, repeats=1)
-    print_table("BST total insert, sorted dates (expect ~x4 = O(n^2))", sorted_insert)
+    # 4. Sorted dates: the AVL rotations keep the tree balanced
+    sorted_insert = measure(build=make_sorted, op=insert_all, sizes=SIZES)
+    print_table("BST total insert, sorted dates (expect a bit over x2 = O(n log n))", sorted_insert)
     save_csv("bst_insert_sorted", sorted_insert)
 
 

@@ -1,4 +1,4 @@
-"""Benchmarks for HashTable: put/get scaling, load factor, and worst-case collisions."""
+"""Benchmarks for HashTable: put/get/delete scaling, load factor, and worst-case collisions."""
 
 import csv
 import os
@@ -12,7 +12,8 @@ from benchmarks.bench_utils import SIZES, measure, print_table, save_csv
 from spendsmart.ds.hash_table import HashTable
 
 BAD_HASH_SIZES = [500, 1000, 2000, 4000, 8000]
-SAMPLE_LOOKUPS = 1000
+SAMPLE_SIZE = 250
+GET_CALLS = 4
 
 
 class BadHashTable(HashTable):
@@ -36,8 +37,8 @@ def make_keys(n):
     return [f"cat_{i}" for i in range(n)]
 
 
-def build_populated(n, table_cls=HashTable, sample_size=SAMPLE_LOOKUPS):
-    """Build a populated hash table and pick evenly spaced keys to look up."""
+def build_populated(n, table_cls=HashTable, sample_size=SAMPLE_SIZE):
+    """Build a populated hash table and pick evenly spaced keys to look up or delete."""
     keys = make_keys(n)
     table = table_cls()
     for i, key in enumerate(keys):
@@ -61,6 +62,13 @@ def lookup_sample(data):
     table, sample_keys = data
     for key in sample_keys:
         table.get(key)
+
+
+def delete_sample(data):
+    """Delete every key in the preselected sample (in reverse to avoid head-only hits)."""
+    table, sample_keys = data
+    for key in reversed(sample_keys):
+        table.delete(key)
 
 
 def collect_load_factor_stats(sizes=SIZES):
@@ -108,16 +116,27 @@ def run_all():
     print_table("HashTable.put x n (normal hash, expect ~x2 = O(n) total / O(1) amortized)", put_normal)
     save_csv("hash_table_put_normal", put_normal)
 
-    # 2. Normal HashTable: get (fixed 1000 lookups -> expect ~x1 = O(1) per lookup)
+    # 2. Normal HashTable: get (fixed 500 lookups -> expect ~x1 = O(1) per lookup)
     get_normal = measure(
         build=lambda n: build_populated(n, HashTable),
         op=lookup_sample,
         sizes=SIZES,
+        calls=GET_CALLS,
     )
-    print_table(f"HashTable.get x {SAMPLE_LOOKUPS} (normal hash, expect ~x1 = O(1) per get)", get_normal)
+    print_table(f"HashTable.get x {SAMPLE_SIZE} (normal hash, expect ~x1 = O(1) per get)", get_normal)
     save_csv("hash_table_get_normal", get_normal)
 
-    # 3. Load factor & resizing effect
+    # 3. Normal HashTable: delete (fresh table per repeat, fixed 500 deletes -> expect ~x1 = O(1) per delete)
+    delete_normal = measure(
+        build=lambda n: build_populated(n, HashTable),
+        op=delete_sample,
+        sizes=SIZES,
+        fresh=True,
+    )
+    print_table(f"HashTable.delete x {SAMPLE_SIZE} (normal hash, expect ~x1 = O(1) per delete)", delete_normal)
+    save_csv("hash_table_delete_normal", delete_normal)
+
+    # 4. Load factor & resizing effect
     lf_rows = collect_load_factor_stats(SIZES)
     print_load_factor_table(lf_rows)
     save_load_factor_csv(lf_rows)
@@ -126,14 +145,15 @@ def run_all():
         build=lambda n: build_populated(n, NoResizeHashTable),
         op=lookup_sample,
         sizes=BAD_HASH_SIZES,
+        calls=GET_CALLS,
     )
     print_table(
-        f"NoResizeHashTable.get x {SAMPLE_LOOKUPS} (fixed capacity=8, expect ~x2 = O(n) per get)",
+        f"NoResizeHashTable.get x {SAMPLE_SIZE} (fixed capacity=8, expect ~x2 = O(n) per get)",
         get_no_resize,
     )
     save_csv("hash_table_get_no_resize", get_no_resize)
 
-    # 4. Deliberately bad hash: all keys collide into bucket 0 -> worst case O(n)
+    # 5. Deliberately bad hash: all keys collide into bucket 0 -> worst case O(n)
     put_bad = measure(
         build=make_keys,
         op=lambda keys: insert_all(keys, BadHashTable),
@@ -146,12 +166,25 @@ def run_all():
         build=lambda n: build_populated(n, BadHashTable),
         op=lookup_sample,
         sizes=BAD_HASH_SIZES,
+        calls=GET_CALLS,
     )
     print_table(
-        f"BadHashTable.get x {SAMPLE_LOOKUPS} (all keys in bucket 0, expect ~x2 = O(n) per get)",
+        f"BadHashTable.get x {SAMPLE_SIZE} (all keys in bucket 0, expect ~x2 = O(n) per get)",
         get_bad,
     )
     save_csv("hash_table_get_bad_hash", get_bad)
+
+    delete_bad = measure(
+        build=lambda n: build_populated(n, BadHashTable),
+        op=delete_sample,
+        sizes=BAD_HASH_SIZES,
+        fresh=True,
+    )
+    print_table(
+        f"BadHashTable.delete x {SAMPLE_SIZE} (all keys in bucket 0, expect ~x2 = O(n) per delete)",
+        delete_bad,
+    )
+    save_csv("hash_table_delete_bad_hash", delete_bad)
 
 
 if __name__ == "__main__":

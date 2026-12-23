@@ -45,7 +45,7 @@ class Storage:
                 "UPDATE expenses SET amount = ?, category = ?, date = ?, description = ? "
                 "WHERE id = ?",
                 (expense.amount, expense.category, expense.date.isoformat(),
-                 expense.description, expense.id),
+                expense.description, expense.id),
             )
         return cursor.rowcount == 1
 

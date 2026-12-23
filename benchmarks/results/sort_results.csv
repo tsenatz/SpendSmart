@@ -1,0 +1,25 @@
+algorithm,input_type,n,time_ms,ratio
+Merge Sort,sorted,1000,6.9372,-
+Merge Sort,sorted,2000,14.7687,x2.13
+Merge Sort,sorted,4000,31.8027,x2.15
+Merge Sort,sorted,8000,69.9321,x2.20
+Merge Sort,sorted,16000,144.284,x2.06
+Merge Sort,sorted,32000,347.8091,x2.41
+Merge Sort,random,1000,7.9449,-
+Merge Sort,random,2000,18.2477,x2.30
+Merge Sort,random,4000,39.827,x2.18
+Merge Sort,random,8000,83.3625,x2.09
+Merge Sort,random,16000,176.8021,x2.12
+Merge Sort,random,32000,401.6708,x2.27
+Quick Sort,sorted,1000,3.0864,-
+Quick Sort,sorted,2000,7.2024,x2.33
+Quick Sort,sorted,4000,16.5977,x2.30
+Quick Sort,sorted,8000,33.8223,x2.04
+Quick Sort,sorted,16000,72.1441,x2.13
+Quick Sort,sorted,32000,144.8363,x2.01
+Quick Sort,random,1000,4.5434,-
+Quick Sort,random,2000,10.8933,x2.40
+Quick Sort,random,4000,21.0775,x1.93
+Quick Sort,random,8000,47.6923,x2.26
+Quick Sort,random,16000,95.2083,x2.00
+Quick Sort,random,32000,200.224,x2.10

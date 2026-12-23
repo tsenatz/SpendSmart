@@ -6,7 +6,6 @@ import os
 from spendsmart.algorithms.sorting import merge_sort, quick_sort
 
 
-
 SIZES = [1000, 2000, 4000, 8000, 16000, 32000]
 
 
@@ -30,19 +29,15 @@ def benchmark_sort():
             "ratio"
         ])
 
-      
         for algorithm_name, algorithm in [
             ("Merge Sort", merge_sort),
             ("Quick Sort", quick_sort)
         ]:
 
-            
             for input_type in ["sorted", "random"]:
 
-                print(
-                    f"\n{algorithm_name}, "
-                    f"{input_type} dates (expect about x2)"
-                )
+                print()
+                print(f"{algorithm_name}, {input_type} data")
 
                 print(
                     f"{'n':>8} "
@@ -59,21 +54,37 @@ def benchmark_sort():
                     if input_type == "random":
                         random.shuffle(data)
 
-                    
                     start = time.perf_counter()
 
                     algorithm(data)
 
-                    
                     end = time.perf_counter()
 
                     elapsed = (end - start) * 1000
 
-                    
                     if previous_time is None:
                         ratio = "-"
+                    elif previous_time > 0:
+                        ratio = f"x{elapsed / previous_time:.2f}"
                     else:
-                        ratio = (
-                            f"x{elapsed / previous_time:.2f}"
-                            if previous_time > 0 else "-"
-                 
+                        ratio = "-"
+
+                    print(
+                        f"{n:>8} "
+                        f"{elapsed:>12.4f} "
+                        f"{ratio:>10}"
+                    )
+
+                    writer.writerow([
+                        algorithm_name,
+                        input_type,
+                        n,
+                        round(elapsed, 4),
+                        ratio
+                    ])
+
+                    previous_time = elapsed
+
+
+if __name__ == "__main__":
+    benchmark_sort()

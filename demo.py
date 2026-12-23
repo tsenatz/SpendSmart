@@ -8,6 +8,24 @@ from spendsmart.manager import ExpenseManager
 from spendsmart.storage import Storage
 
 DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "spendsmart.db")
+MAIN_CATEGORIES = (
+    "Food",
+    "Transport",
+    "Rent",
+    "Entertainment",
+    "Health",
+    "Shopping",
+    "Utilities",
+    "Other",
+)
+
+
+def available_categories(manager):
+    choices = list(MAIN_CATEGORIES)
+    for cat in manager.by_category.keys():
+        if cat not in choices:
+            choices.append(cat)
+    return choices
 
 
 def show(title, expenses):
@@ -61,7 +79,11 @@ def prompt_date(prompt, default=None, allow_blank=False):
             print("  Please enter a valid date in YYYY-MM-DD format.")
 
 
-def prompt_category(prompt, allow_blank=False):
+def prompt_category(manager, prompt, allow_blank=False):
+    choices = available_categories(manager)
+    print("  Categories:")
+    for idx, name in enumerate(choices, start=1):
+        print(f"    {idx}. {name}")
     while True:
         raw = input(prompt).strip()
         if raw == "":
@@ -69,13 +91,19 @@ def prompt_category(prompt, allow_blank=False):
                 return None
             print("  Category cannot be empty.")
             continue
+        if raw.isdigit():
+            index = int(raw)
+            if 1 <= index <= len(choices):
+                return choices[index - 1]
+            print(f"  Please choose 1-{len(choices)} or enter a custom category name.")
+            continue
         return raw
 
 
 def handle_add(manager):
     print("\n-- Add Expense --")
     amount = prompt_amount("  Amount: ")
-    category = prompt_category("  Category: ")
+    category = prompt_category(manager, "  Category (number or name): ")
     today = date.today()
     expense_date = prompt_date(f"  Date (YYYY-MM-DD) [{today}]: ", default=today)
     description = input("  Description (optional): ").strip()
@@ -104,7 +132,7 @@ def handle_edit(manager):
     if new_amount is not None:
         changes["amount"] = new_amount
 
-    new_category = prompt_category(f"  Category [{expense.category}]: ", allow_blank=True)
+    new_category = prompt_category(manager, f"  Category (number or name) [{expense.category}]: ", allow_blank=True)
     if new_category is not None:
         changes["category"] = new_category
 
@@ -162,7 +190,7 @@ def handle_search(manager):
 
 def handle_category_total(manager):
     print("\n-- Category Total --")
-    category = prompt_category("  Category: ")
+    category = prompt_category(manager, "  Category (number or name): ")
     total = manager.category_total(category)
     print(f"  Total for '{category.strip().title()}': {total:.2f}")
 

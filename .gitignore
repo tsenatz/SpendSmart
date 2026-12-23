@@ -38,3 +38,5 @@ Docs/
 
 # benchmarking files
 *.csv
+benchmarks/results/self_test_search.csv
+benchmarks/results/sort_results.csv

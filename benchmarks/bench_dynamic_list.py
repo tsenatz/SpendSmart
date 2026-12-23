@@ -1,4 +1,4 @@
-"""Benchmarks for DynamicList: append vs remove_at(0), and the memory cost of doubling.
+"""Benchmarks for DynamicList: append, get, remove_at(0), and memory cost of doubling.
 
 Run:  python -m benchmarks.bench_dynamic_list
 """
@@ -17,6 +17,11 @@ def build_list(n):
     for i in range(n):
         items.append(i)
     return items
+
+
+def get_middle(items):
+    """Read the middle item by index: O(1) direct array access."""
+    items.get(len(items) // 2)
 
 
 def remove_first(items):
@@ -44,6 +49,11 @@ def run_all():
     append = measure(build=lambda n: n, op=build_list, sizes=SIZES)
     print_table("append x n, total time (expect ~x2 = O(1) amortized per append)", append)
     save_csv("dynamic_list_append", append)
+
+    # get does not change the list; repeat many times per sample for accurate sub-ms timing
+    get = measure(build=build_list, op=get_middle, sizes=SIZES, calls=1000)
+    print_table("get(n // 2), one call (expect ~x1 = O(1))", get)
+    save_csv("dynamic_list_get", get)
 
     # removing changes the list, so build a fresh one before every repeat
     remove = measure(build=build_list, op=remove_first, sizes=SIZES, fresh=True, calls=10)
